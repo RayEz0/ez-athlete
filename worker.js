@@ -13,7 +13,7 @@
 // Origin check below only stops other websites from writing via a visitor's browser; it
 // is not access control. Do not store anything sensitive here.
 
-import { mergeStates, normalizeState, stableString, SCHEMA_VERSION } from './js/merge.js';
+import { mergeStates, normalizeState, stableString, SCHEMA_VERSION, RESET_ID } from './js/merge.js';
 
 const STATE_KEY = 'ez-life-style:state:v5';
 const MAX_BODY = 5 * 1024 * 1024;
@@ -28,7 +28,18 @@ function json(data, status = 200) {
 async function readState(env) {
   const raw = await env.EZ_DATA.get(STATE_KEY);
   if (!raw) return normalizeState(null);
-  try { return normalizeState(JSON.parse(raw)); } catch { return normalizeState(null); }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return normalizeState(null); }
+  const state = normalizeState(parsed); // drops everything from before the fresh start (RESET_AT in merge.js)
+  if (parsed?.meta?.resetId !== RESET_ID) {
+    // First request after the 16 Nov 2026 fresh start: keep the old document under its own key
+    // (never served to the app), then store the cleaned state so the old data is gone from sync.
+    const backupKey = `ez-life-style:backup-before-${RESET_ID}`;
+    if (!(await env.EZ_DATA.get(backupKey))) await env.EZ_DATA.put(backupKey, raw);
+    state.meta = { ...state.meta, resetId: RESET_ID };
+    await env.EZ_DATA.put(STATE_KEY, JSON.stringify(state));
+  }
+  return state;
 }
 
 export default {

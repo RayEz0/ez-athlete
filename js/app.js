@@ -1,6 +1,6 @@
 // EZ LIFE STYLE TRACKER — app logic (vanilla JS module).
 import { GYM, EMERGENCY, PLYO, CORE, BASKETBALL, RECOVERY_ROUTINES, CHECKLIST, QUOTES } from './program.js';
-import { blankState, normalizeState, mergeStates, migrateV4, stableString, SCHEMA_VERSION } from './merge.js';
+import { blankState, normalizeState, mergeStates, migrateV4, stableString, SCHEMA_VERSION, RESET_ID } from './merge.js';
 import { MEALS, MEAL_NAMES, UNITS, MACROS, targetFor, sumMacros, scaleMacros, macroProgress, defaultMealForTime, round1 } from './nutrition.js';
 
 // ---------- constants ----------
@@ -8,8 +8,10 @@ const KEY = 'ez_tracker_v5';            // current state (schema v5)
 const KEY_V4 = 'ez76_tracker_v4';       // legacy state — read for migration, never modified or deleted
 const SIDEBAR_KEY = 'ez76_sidebar_collapsed';
 const DIRTY_KEY = 'ez_sync_dirty';
+const RESET_KEY = 'ez_reset_done';               // one-time fresh start on this device (RESET_ID in merge.js)
+const PRE_RESET_KEY = 'ez_tracker_v5_pre_reset'; // this device's data from before the fresh start — kept, never read or synced
 const API = '/api/state';
-const START = '2026-11-01';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
+const START = '2026-11-16';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
 const TARGET_KG = 76, GYM_WEEK_TARGET = 4; // nutrition targets are date-effective: see targetsOn()
 const EZTheme = window.EZTheme; // from js/theme.js
 const THEMES = Object.fromEntries(EZTheme.THEMES.map(([id, , color]) => [id, color]));
@@ -53,6 +55,18 @@ let localGen = 0;
 
 function loadState() {
   const raw = lsGet(KEY);
+  // One-time fresh start: keep a private copy of this device's old data, drop the old logs
+  // (normalizeState does that, see RESET_AT) and mark nothing as unsynced, so the first sync
+  // only pulls the clean cloud state instead of pushing old data back up.
+  if (lsGet(RESET_KEY) !== RESET_ID) {
+    if (raw && !lsGet(PRE_RESET_KEY)) lsSet(PRE_RESET_KEY, raw);
+    let fresh = blankState();
+    try { if (raw) fresh = normalizeState(JSON.parse(raw)); } catch { /* unreadable: start blank (copy kept above) */ }
+    lsSet(KEY, JSON.stringify(fresh));
+    lsSet(DIRTY_KEY, '0');
+    lsSet(RESET_KEY, RESET_ID);
+    return fresh;
+  }
   if (raw) {
     try {
       const parsed = JSON.parse(raw), s = normalizeState(parsed);

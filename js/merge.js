@@ -22,6 +22,16 @@
 export const SCHEMA_VERSION = 6;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+// ---- Fresh start for the 16 Nov 2026 program ------------------------------------
+// Every log, checklist tick and target-history entry last changed before RESET_AT is dropped
+// whenever state is loaded or merged — on every device AND in the Worker — so an old device
+// (even one still running an older app version) can never sync the old data back.
+// Saved meals and tombstones are kept. Full copy of the dropped data (taken at RESET_AT):
+// backups/backup-before-reset-2026-11-15.json in the project folder (not committed).
+export const RESET_AT = '2026-11-15T17:49:29.369Z';
+export const RESET_ID = 'reset-2026-11-16';
+const beforeReset = x => String(x.updatedAt || x.createdAt || '') < RESET_AT;
+
 export function blankState() {
   return { schemaVersion: SCHEMA_VERSION, activities: [], savedMeals: [], targets: [], checks: {}, deleted: {}, meta: {} };
 }
@@ -47,6 +57,7 @@ export function normalizeState(input) {
   if (Array.isArray(s.activities)) {
     for (const a of s.activities) {
       if (!isObj(a) || typeof a.id !== 'string' || !a.id || !DATE_RE.test(a.date || '') || typeof a.type !== 'string') continue;
+      if (beforeReset(a)) continue; // fresh start (see RESET_AT)
       if (a.type === 'nutrition') { // v5 → v6
         const f = legacyFood(a);
         out.activities.push(f);
@@ -64,7 +75,7 @@ export function normalizeState(input) {
   }
   if (Array.isArray(s.targets)) {
     for (const t of s.targets) {
-      if (!isObj(t) || typeof t.id !== 'string' || !t.id || !DATE_RE.test(t.effective || '')) continue;
+      if (!isObj(t) || typeof t.id !== 'string' || !t.id || !DATE_RE.test(t.effective || '') || beforeReset(t)) continue;
       out.targets.push(t);
     }
   }
@@ -72,8 +83,8 @@ export function normalizeState(input) {
     for (const [date, tasks] of Object.entries(s.checks)) {
       if (!DATE_RE.test(date) || !isObj(tasks)) continue;
       const day = {};
-      for (const [k, v] of Object.entries(tasks)) if (isObj(v) && typeof v.v === 'boolean') day[k] = { v: v.v, t: String(v.t || '') };
-      out.checks[date] = day;
+      for (const [k, v] of Object.entries(tasks)) if (isObj(v) && typeof v.v === 'boolean' && String(v.t || '') >= RESET_AT) day[k] = { v: v.v, t: String(v.t || '') };
+      if (Object.keys(day).length) out.checks[date] = day;
     }
   }
   return out;
