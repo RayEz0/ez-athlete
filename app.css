@@ -347,104 +347,53 @@ details.prog.locked .ex input{opacity:.5}
 .hero-sub{margin:10px 0 0}
 
 /* ---------- activity rings + legend (dashboard card + nutrition header) ---------- */
-/* Calories = theme accent; macro colours are fixed in every theme (tuned for contrast on white). */
-:root{--ring-protein:#1a9447;--ring-carbs:#0a72e8;--ring-fat:#d46f00;--ring-fibre:#9b45d1}
 .arings{width:var(--rings,164px);height:var(--rings,164px);flex:0 0 auto}
 .arings svg{width:100%;height:100%;display:block;overflow:visible}
-.ar-kcal{--ring:var(--a1)}.ar-protein{--ring:var(--ring-protein)}.ar-carbs{--ring:var(--ring-carbs)}.ar-fat{--ring:var(--ring-fat)}.ar-fibre{--ring:var(--ring-fibre)}
+.ar-kcal{--ring:var(--a1)}
 .ar-track{fill:none;stroke:var(--ring);stroke-opacity:.16;stroke-width:13}
 .ar-fill{fill:none;stroke:var(--ring);stroke-width:13;stroke-linecap:round;animation:ringfill .9s cubic-bezier(.2,.8,.2,1) both}
 /* past 100%: the ring keeps going, darker, with a shadow at its leading end (Apple-style overlap) */
 .ar-lap{stroke:color-mix(in srgb,var(--ring) 72%,#000);filter:drop-shadow(0 0 2.5px rgba(0,0,0,.45));animation-delay:.35s}
 @keyframes ringfill{from{stroke-dasharray:0 var(--c)}}
-.alegend{list-style:none;margin:0;padding:0;display:grid;gap:7px;min-width:0}
-.alegend li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--ink2)}
-.alegend li i{width:10px;height:10px;border-radius:50%;background:var(--ring)}
-.alegend li b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.alegend li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.al-kcal{--ring:var(--a1)}.al-protein{--ring:var(--ring-protein)}.al-carbs{--ring:var(--ring-carbs)}.al-fat{--ring:var(--ring-fat)}.al-fibre{--ring:var(--ring-fibre)}
-.nut-rings{display:flex;align-items:center;gap:18px}
-.nut-rings>:last-child{flex:1;min-width:0}
-.nut-rings-lg{--rings:196px;gap:24px;margin-bottom:16px}
-.nut-rings-lg .nut-card-left{margin-top:10px}
 .nut-card{display:block;color:inherit;text-decoration:none;cursor:pointer;transition:box-shadow .15s,transform .12s}
 .nut-card:hover{box-shadow:0 14px 34px -16px var(--a-glow)}
 .nut-card:focus-visible{outline:3px solid var(--a-glow);outline-offset:2px}
 .nut-card-left{font-size:12.5px;font-weight:600;color:var(--muted)}
 .nut-card-left.over{color:var(--warn)}
-.nut-card-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
 .nut-card-go{font-size:13px;font-weight:700;color:var(--a-ink)}
-.mbreak{display:grid;gap:6px}
-.mb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;width:100%;padding:9px 10px;border-radius:12px;border:1px solid var(--line2);background:var(--surface-2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.mb-row:hover{border-color:var(--a-soft2)}
-.mb-row .mb-name{font-weight:750;font-size:13.5px}
-.mb-row .mb-val{font-size:12.5px;font-weight:750;color:var(--ink2);font-variant-numeric:tabular-nums}
-.mb-row .bar{grid-column:1/-1;height:6px}
-.mb-row.is-empty .mb-name,.mb-row.is-empty .mb-val{color:var(--muted)}
-.meal{scroll-margin-top:80px}
-.meal.flash{animation:mealflash 1.2s ease}
-@keyframes mealflash{0%,40%{box-shadow:0 0 0 3px var(--a2)}100%{box-shadow:var(--shadow)}}
 
-/* ---------- nutrition (food log) ---------- */
 .nut-datebar{display:flex;align-items:center;gap:8px;padding:12px}
 .nut-datebar .input{flex:1;min-width:0;text-align:center;font-weight:750}
 .nut-next svg{transform:rotate(180deg)}
-.icon-btn:disabled{opacity:.4;cursor:not-allowed}
-.macros{display:grid;gap:12px}
-.macro-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
-.macro .lbl{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
-.macro .val{font-weight:800;font-variant-numeric:tabular-nums}
-.macro .val b{font-size:12px;color:var(--a-ink)}
-.macro .bar{margin-top:5px}
-.macro-sub{font-size:12px;color:var(--muted);margin-top:4px}
-.macro.over .macro-sub{color:var(--warn);font-weight:700}
-.nut-quick .card-h{margin-bottom:10px}
-.quick-to{display:flex;align-items:center;gap:8px}
-.input-sm{min-height:36px;padding:6px 10px;font-size:14px;border-radius:10px;width:auto}
-.quick-chips{display:flex;flex-wrap:wrap;gap:8px}
-.quick-chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--a-soft2);background:var(--a-soft);color:var(--a-ink);cursor:pointer;text-align:left;max-width:100%}
-.quick-chip b{font-size:13.5px}
-.quick-chip span{font-size:11.5px;color:var(--ink2)}
-.quick-chip:hover{border-color:var(--a2)}
-.nut-meals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:18px;align-items:start}
+/* daily calories: one ring (theme accent; darker shadowed lap past 100%) + the day's total */
 #nutWeek{align-self:start}
-.nut-meals .card{margin:0}
-.meal-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
-.meal-sub{font-size:12.5px;font-weight:750;color:var(--a-ink)}
-.meal.is-empty .meal-h h3{color:var(--muted)}
-.food-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
-.food-item{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;justify-content:space-between;padding:10px;border:1px solid var(--line2);border-radius:12px;background:var(--surface-2)}
-.fi-main{min-width:0;flex:1 1 180px;overflow-wrap:anywhere}
-.fi-actions{display:flex;gap:6px;flex-wrap:wrap}
-.fi-actions .input-sm{max-width:120px}
-.meal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.nut-panel>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;min-height:44px}
-.nut-panel>summary::-webkit-details-marker{display:none}
-.nut-panel[open] .chev{transform:rotate(180deg)}
-.nut-panel-body{margin-top:12px}
-.nut-target-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
-.saved-item{flex-wrap:wrap}
-.modal-wide{width:min(94vw,560px)}
+.kcal-wrap{display:flex;align-items:center;gap:24px}
+.kcal-wrap .kring{--rings:188px}
+.kcal-side{flex:1;min-width:0;display:grid;gap:10px}
+.kr-num{font-size:40px;font-weight:800;letter-spacing:-.03em;fill:var(--ink);font-variant-numeric:tabular-nums}
+.kr-unit{font-size:13px;font-weight:600;fill:var(--muted)}
+.kcal-left{font-size:15px;font-weight:700;color:var(--ink2)}
+.kcal-left.over{color:var(--warn)}
+.kcal-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.kcal-form .input{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.kcal-clear{justify-self:start}
+.kcal-target{margin-top:16px;padding-top:12px;border-top:.5px solid var(--sep)}
+.kcal-target>summary{list-style:none;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;cursor:pointer;font-size:14px;color:var(--ink2);min-height:32px}
+.kcal-target>summary::-webkit-details-marker{display:none}
+.kcal-target .kcal-edit{margin-left:auto;font-weight:700;color:var(--a-ink)}
+.kcal-target[open] .kcal-edit{visibility:hidden}
+.kcal-target .kcal-form{margin-top:10px}
+.kcal-card .kring{--rings:132px}
+.kcal-card .kr-num{font-size:44px}
+.kcal-card .kr-unit{font-size:19px}
+@media (max-width:640px){
+  .kcal-wrap{flex-direction:column;align-items:stretch;gap:16px}
+  .kcal-wrap .kring{align-self:center}
+  .kcal-wrap.kcal-card{flex-direction:row;align-items:center;gap:16px}
+  .kcal-card .kring{--rings:118px}
+}
+.icon-btn:disabled{opacity:.4;cursor:not-allowed}
 .modal{max-height:calc(100dvh - 24px);overflow-y:auto}
-.food-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.fg-full{grid-column:1/-1}
-.serv{border:0;margin:0;padding:0}
-.serv-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:6px}
-.serv-row input{position:absolute;opacity:0;pointer-events:none}
-.serv-row label{display:grid;place-items:center;min-height:42px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);font-weight:800;font-size:13px;cursor:pointer}
-.serv-row input:checked+label{border-color:transparent;background:var(--grad);color:var(--on-accent)}
-.serv-row input:focus-visible+label{outline:3px solid var(--a-glow);outline-offset:2px}
-.serv .input{margin-top:8px}
-.sm-h{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--a-ink);margin:14px 0 8px}
-.sm-rows{display:grid;gap:10px;margin-bottom:10px}
-.sm-row{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;padding-right:44px;border:1px solid var(--line2);border-radius:12px;background:var(--surface-2)}
-.sm-f{display:flex;flex-direction:column;gap:3px;min-width:0}
-.sm-f span{font-size:11px;font-weight:750;color:var(--muted)}
-.sm-f .input-sm{width:100%}
-.sm-name{grid-column:1/-1}
-.sm-del{position:absolute;top:8px;right:8px;width:30px;min-height:30px;padding:0}
-.log-tot{font-size:13px;font-weight:700;color:var(--ink2);margin-bottom:6px;overflow-wrap:anywhere}
-.log-meal{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:8px}
 
 /* ---------- history lists ---------- */
 .hist{display:grid;gap:8px}
@@ -551,10 +500,10 @@ details.prog[open],.day[open]{border:0}
 .input:focus{background:var(--surface);border-color:var(--a2);box-shadow:0 0 0 4px var(--a-soft)}
 select.input{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
 
-/* iOS segmented controls (Match Day court, servings) */
-.seg,.serv-row{background:var(--fill);padding:2px;border-radius:10px;gap:2px}
-.seg label,.serv-row label{border:0;background:transparent;min-height:36px;border-radius:8px;font-weight:600;color:var(--ink);transition:background .2s,box-shadow .2s}
-.seg input:checked+label,.serv-row input:checked+label{background:var(--surface);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
+/* iOS segmented control (Match Day court) */
+.seg{background:var(--fill);padding:2px;border-radius:10px;gap:2px}
+.seg label{border:0;background:transparent;min-height:36px;border-radius:8px;font-weight:600;color:var(--ink);transition:background .2s,box-shadow .2s}
+.seg input:checked+label{background:var(--surface);color:var(--ink);box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
 
 /* iOS toggle switches (daily checklist) */
 .checklist label .t{order:1}.checklist label .auto{order:2}
@@ -571,10 +520,10 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
 .ex input[type=checkbox]:focus-visible{outline:3px solid var(--a-glow);outline-offset:2px}
 
 /* iOS grouped list rows: hairline separators instead of boxed rows */
-.hist,.mission,.food-list,.mbreak,.checklist{gap:0}
-.hist-item,.mission-item,.food-item,.mb-row,.checklist label{border:0;border-radius:0;background:transparent;box-shadow:none;border-bottom:.5px solid var(--sep);padding-left:2px;padding-right:2px}
-.hist>:last-child,.mission>:last-child,.food-list>:last-child,.mbreak>:last-child,.checklist>li:last-child label{border-bottom:0}
-.checklist label:hover,.mb-row:hover{background:var(--fill2)}
+.hist,.mission,.checklist{gap:0}
+.hist-item,.mission-item,.checklist label{border:0;border-radius:0;background:transparent;box-shadow:none;border-bottom:.5px solid var(--sep);padding-left:2px;padding-right:2px}
+.hist>:last-child,.mission>:last-child,.checklist>li:last-child label{border-bottom:0}
+.checklist label:hover{background:var(--fill2)}
 .mission-item .dot{border-radius:9px}
 .wd{border:0;background:var(--fill2)}
 .wd.done{background:var(--a-soft)}
@@ -590,12 +539,9 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
 @keyframes pagein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .bar>i{transform-origin:left center;animation:barfill .7s var(--ease) both}
 @keyframes barfill{from{transform:scaleX(0)}}
-.nut-card:active,.mb-row:active,.quick-chip:active,.mission-item:active,details.prog>summary:active,.day>summary:active,#nav button:active{transform:scale(.98)}
-.mb-row,.quick-chip,.mission-item,details.prog>summary,.day>summary,#nav button{transition:transform .12s var(--ease),background .15s}
+.nut-card:active,.mission-item:active,details.prog>summary:active,.day>summary:active,#nav button:active{transform:scale(.98)}
+.mission-item,details.prog>summary,.day>summary,#nav button{transition:transform .12s var(--ease),background .15s}
 
-/* Nutrition: big Log food button at the top of the page */
-.nut-logbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;margin:0 0 16px;border-radius:16px;font-size:18px;font-weight:800;letter-spacing:.01em}
-.nut-logbtn span{font-size:24px;line-height:1;font-weight:700}
 
 /* ---------- responsive ---------- */
 /* ---------- mobile drawer toggle (moves with the drawer) ---------- */
@@ -643,13 +589,6 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
   body.lock{overflow:hidden}
 }
 @media (max-width:640px){
-  .nut-meals{grid-template-columns:minmax(0,1fr)}
-  .nut-target-form{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .nut-target-form .btn{grid-column:1/-1}
-  .sm-row{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .fi-actions{width:100%}
-  .fi-actions .input-sm{flex:1;max-width:none}
-  .quick-chip{flex:1 1 calc(50% - 8px)}
   .card{padding:17px;border-radius:18px;margin-bottom:14px}
   /* compact hero + check-in on phones so the nutrition ring is on the first screen */
   .hero{padding:14px 16px}
@@ -671,9 +610,6 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
   .kpis-3 .kpi .k{font-size:9.5px}
   .kpis-3 .kpi .v{font-size:17px}
   .kpis-3 .kpi-sub{font-size:10.5px}
-  .nut-rings{--rings:136px;gap:14px}
-  .nut-rings-lg{--rings:136px}
-  .alegend li{font-size:12.5px}
   .dash-grid{gap:14px}
   .hero-stats{gap:6px;margin-top:14px}
   .hero-stats div{padding:9px 7px;border-radius:12px}
@@ -703,10 +639,6 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
   .kpis .kpi .v{font-size:19px}
   .hero-stats div{padding:8px 5px}
   .hero-day strong{font-size:38px}
-  .nut-rings{--rings:118px;gap:10px}
-  .nut-rings-lg{--rings:132px}
-  .alegend{gap:5px}
-  .alegend li{font-size:12px;gap:6px}
   .hero-day{margin:2px 0 0}
   .quote-card blockquote{margin-top:6px}
   .quote-card blockquote::before{font-size:40px;height:15px}
@@ -737,13 +669,6 @@ select.input{-webkit-appearance:none;appearance:none;background-image:linear-gra
 }
 @media (max-width:360px){.topbar{margin:0 -12px 12px}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){@media (max-width:959px){#sidebar,.app.collapsed #sidebar{background:var(--surface)}}}
-/* narrow phones: legend value moves under its name so nothing overlaps */
-@media (max-width:400px){
-  .nut-rings,.nut-rings-lg{--rings:118px;gap:12px}
-  .alegend{gap:5px}
-  .alegend li{grid-template-columns:10px minmax(0,1fr);row-gap:0;font-size:12px;line-height:1.25}
-  .alegend li b{grid-column:2;font-size:12.5px}
-}
 
 /* =====================================================================
    SF Symbols-style line icons · iOS tab bar (phones)
@@ -760,8 +685,6 @@ svg.i-sm{width:15px;height:15px;stroke-width:2.1;vertical-align:-2px}
 .nut-card-go{display:inline-flex;align-items:center;gap:2px}
 .tp-list li .tp-check{width:16px;height:16px;stroke-width:2.4}
 .toast-ic{width:18px;height:18px;margin-right:-6px;color:#30d158;stroke-width:2.4}
-.nut-logbtn svg.i{width:22px;height:22px;stroke-width:2.2}
-.sm-del svg.i-sm{margin:0}
 
 /* Floating dock tab bar — phones only; the ☰ menu keeps every other page */
 .tabbar{display:none}

@@ -1,7 +1,7 @@
 // EZ LIFE STYLE TRACKER — app logic (vanilla JS module).
 import { GYM, EMERGENCY, PLYO, CORE, BASKETBALL, RECOVERY_ROUTINES, CHECKLIST, QUOTES } from './program.js';
-import { blankState, normalizeState, mergeStates, migrateV4, stableString, SCHEMA_VERSION, RESET_ID } from './merge.js';
-import { MEALS, MEAL_NAMES, UNITS, MACROS, targetFor, sumMacros, scaleMacros, macroProgress, defaultMealForTime, round1 } from './nutrition.js';
+import { blankState, normalizeState, mergeStates, migrateV4, stableString, SCHEMA_VERSION, RESET_ID, kcalId } from './merge.js';
+import { kcalTargetFor, kcalProgress } from './nutrition.js';
 
 // ---------- constants ----------
 const KEY = 'ez_tracker_v5';            // current state (schema v5)
@@ -11,8 +11,8 @@ const DIRTY_KEY = 'ez_sync_dirty';
 const RESET_KEY = 'ez_reset_done';               // one-time fresh start on this device (RESET_ID in merge.js)
 const PRE_RESET_KEY = 'ez_tracker_v5_pre_reset'; // this device's data from before the fresh start — kept, never read or synced
 const API = '/api/state';
-const START = '2026-11-16';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
-const TARGET_KG = 76, GYM_WEEK_TARGET = 4; // nutrition targets are date-effective: see targetsOn()
+const START = '2026-12-03';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
+const TARGET_KG = 76, GYM_WEEK_TARGET = 4; // the calorie target is date-effective: see kcalTarget()
 const EZTheme = window.EZTheme; // from js/theme.js
 const THEMES = Object.fromEntries(EZTheme.THEMES.map(([id, , color]) => [id, color]));
 const THEME_NAMES = Object.fromEntries(EZTheme.THEMES.map(([id, name]) => [id, name]));
@@ -70,9 +70,9 @@ function loadState() {
   if (raw) {
     try {
       const parsed = JSON.parse(raw), s = normalizeState(parsed);
-      // v5 → v6 (old one-per-day nutrition → "Daily total (legacy)" food item) happens in normalizeState;
+      // v5 → v6 → v7 (old nutrition entries / food items → one daily calorie total) happens in normalizeState;
       // save the converted state and queue a sync so other devices / the server get it too.
-      if (parsed?.schemaVersion !== SCHEMA_VERSION && (parsed?.activities || []).some(a => a?.type === 'nutrition')) { lsSet(KEY, JSON.stringify(s)); lsSet(DIRTY_KEY, '1'); }
+      if (parsed?.schemaVersion !== SCHEMA_VERSION && (parsed?.activities || []).some(a => a?.type === 'nutrition' || a?.type === 'food')) { lsSet(KEY, JSON.stringify(s)); lsSet(DIRTY_KEY, '1'); }
       return s;
     }
     catch (e) { console.error('Stored state unreadable; keeping a copy and rebuilding', e); lsSet(`${KEY}_unreadable_${Date.now()}`, raw); }
@@ -131,12 +131,10 @@ function canonicalSeries(type, valid) {
 }
 const weights = () => canonicalSeries('weight', a => Number(a.details?.kg) > 0);
 const sleepOn = d => { const a = dailyValue('sleep', d); return a && Number(a.details?.hours) >= 0 ? a : null; };
-// Food log: one 'food' activity per item; targets come from S.targets by effective date.
-const foodOn = d => actsOn(d, ['food']);
-const dayTotals = d => sumMacros(foodOn(d).map(a => a.details || {}));
-const targetsOn = d => targetFor(S.targets, d);
-const dayProtein = d => dayTotals(d).protein;
-const dayCalories = d => dayTotals(d).kcal;
+// Nutrition: one calorie total per day ('calories' activity, id kcal-DATE); the target is date-effective (S.targets).
+const kcalRec = d => S.activities.find(a => a.id === kcalId(d)) || dailyValue('calories', d);
+const kcalOn = d => { const a = kcalRec(d); return a ? Math.round(Number(a.details?.kcal) || 0) : null; };
+const kcalTarget = d => kcalTargetFor(S.targets, d).kcal;
 // Checklist auto-ticks come from the day's logs (so they sync with the logs). autoTick() returns the newest matching log's
 // timestamp, or '' when nothing on that day qualifies. A manual untick made after that log keeps the item off; a manual tick
 // stays on even if the log is later deleted. steps / creatine / tomorrow have no matching log and stay manual.
@@ -144,7 +142,6 @@ const AUTO_TYPES = { gym: ['gym'], sport: ['basketball', 'match', 'running'], pl
 const lastStamp = list => list.reduce((m, a) => { const x = a.updatedAt || a.createdAt || ''; return x > m ? x : m; }, '') || '0';
 function autoTick(d, k) {
   if (AUTO_TYPES[k]) { const a = actsOn(d, AUTO_TYPES[k]); return a.length ? lastStamp(a) : ''; }
-  if (k === 'protein') { const f = foodOn(d); return f.length && dayProtein(d) >= targetsOn(d).protein ? lastStamp(f) : ''; }
   if (k === 'sleep') { const sl = sleepOn(d); return sl && sl.details.hours >= SLEEP_TARGET ? lastStamp([sl]) : ''; }
   return '';
 }
@@ -265,7 +262,7 @@ function shortLabel(a) {
     case 'match': return 'Match Day';
     case 'plyo': case 'core': case 'basketball': return a.code || a.name;
     case 'running': return a.details?.distance ? `Run ${fmtNum(a.details.distance, 1)} km` : 'Run';
-    case 'food': return a.name || 'Food';
+    case 'calories': return `${fmtNum(a.details?.kcal)} kcal`;
     case 'meditation': return `Meditation${a.details?.minutes ? ` ${a.details.minutes}m` : ''}`;
     case 'recovery': return a.name || 'Recovery';
     case 'rest': return 'Rest';
@@ -285,7 +282,7 @@ function recordBody(a) {
       if (!(d.distance > 0 && d.time > 0)) return `<div>${esc(d.text || '')}</div>`;
       return `<div>${fmtNum(d.distance, 2)} km · ${fmtDuration(d.time)} · Pace ${fmtDuration(d.time / d.distance)}/km</div>${d.notes ? `<div class="ck">${esc(d.notes)}</div>` : ''}`;
     }
-    case 'food': return `<div>${esc(macroLine(d))}</div>`;
+    case 'calories': return `<div>${fmtNum(d.kcal)} kcal</div>`;
     case 'meditation': return `<div>${esc(d.minutes)} min</div>`;
     case 'recovery': return `<div>Completed</div>${items.length ? items.map(i => `<div class="ck">${ICON('check')}${esc(i)}</div>`).join('') : ''}`;
     case 'rest': return '<div>Planned rest day</div>';
@@ -300,7 +297,7 @@ function recordTitle(a) {
   if (a.type === 'weight') return 'Bodyweight';
   if (a.type === 'sleep') return 'Sleep';
   if (a.type === 'running') return 'Run';
-  if (a.type === 'food') return `${a.name || 'Food'}${qtyText(a.details) ? ` · ${qtyText(a.details)}` : ''}`;
+  if (a.type === 'calories') return 'Calories';
   if (a.type === 'rest') return 'Rest Day';
   return a.name || a.type;
 }
@@ -612,11 +609,6 @@ function renderChrome() {
     el.max = t;
     if (!el.value || el.dataset.auto === '1') { el.value = t; el.dataset.auto = '1'; }
   }
-  // the protein target shown everywhere follows the target that applies today
-  const pt = targetsOn(t).protein;
-  $('#heroProtein').textContent = `${fmtNum(pt)} g`;
-  const pl = $('#checklist [data-task="protein"] ~ .t');
-  if (pl) pl.textContent = `${fmtNum(pt)} g protein`;
 }
 
 function renderWeek(page) {
@@ -702,13 +694,12 @@ function renderWeightCard() {
 }
 
 function renderCheckin() {
-  const t = today(), w = dailyValue('weight', t), sl = sleepOn(t), last = weights().pop(), p = dayProtein(t);
+  const t = today(), w = dailyValue('weight', t), sl = sleepOn(t), last = weights().pop(), kc = kcalOn(t), kt = kcalTarget(t);
   $('#checkinDate').textContent = fmtLong(t);
   $('#ciWeight').innerHTML = w ? `${fmtNum(w.details.kg, 1)}<small>kg</small>` : last ? `${fmtNum(last.details.kg, 1)}<small>kg</small>` : '—';
   $('#ciWeightSub').innerHTML = w ? `${ICON('check')}Logged today` : last ? `Last: ${esc(fmtDM(last.date))} · not logged today` : 'Not logged yet';
-  $('#ciProtein').innerHTML = `${fmtNum(p)}<small>g</small>`;
-  const pt = targetsOn(t).protein;
-  $('#ciProteinSub').innerHTML = p >= pt ? `${ICON('check')}Target hit` : `target ${fmtNum(pt)} g`;
+  $('#ciKcal').innerHTML = kc == null ? '—' : `${fmtNum(kc)}<small>kcal</small>`;
+  $('#ciKcalSub').textContent = kc == null ? `target ${fmtNum(kt)}` : kcalProgress(kc, kt).text;
   $('#ciSleep').innerHTML = sl ? `<span class="${SLEEP_CLS[sleepClass(sl.details.hours)]}">${fmtNum(sl.details.hours, 1)}<small>h</small></span>` : '—';
   $('#ciSleepSub').innerHTML = sl ? (sl.details.hours >= SLEEP_TARGET ? `${ICON('check')}8 h target met` : 'Below 8 h target') : 'Not logged today · target 8 h';
   $('#ciWeightIn').placeholder = w ? `Today: ${fmtNum(w.details.kg, 1)}` : 'e.g. 84.0';
@@ -745,7 +736,7 @@ function renderScorecard() {
   const runs = actsIn(from, we, ['running']);
   const km = runs.reduce((s, a) => s + (Number(a.details?.distance) || 0), 0);
   const upTo = days.filter(d => d <= t && d >= START);
-  const proteinDays = upTo.filter(d => dayProtein(d) >= targetsOn(d).protein || checked(d, 'protein')).length;
+  const proteinDays = upTo.filter(d => checked(d, 'protein')).length;
   const stepDays = upTo.filter(d => checked(d, 'steps')).length;
   const sleepDays = upTo.filter(d => checked(d, 'sleep') || (sleepOn(d)?.details.hours ?? 0) >= SLEEP_TARGET).length;
   const w = weights().filter(x => x.date >= START), inWeek = w.filter(x => x.date >= ws && x.date <= we), before = w.filter(x => x.date < ws).pop();
@@ -827,14 +818,13 @@ function renderSleepCard() {
   drawSleepChart();
 }
 
-// Dashboard nutrition card: 5 activity rings + legend; the whole card opens today's food log.
+// Dashboard nutrition card: today's calories vs target as one ring; the whole card opens the Nutrition page.
 function renderNutritionCard() {
-  const t = today(), tot = dayTotals(t), tg = targetsOn(t), has = foodOn(t).length;
-  const pr = macroProgress(tot.kcal, tg.kcal, 'kcal');
-  $('#nutritionCard').setAttribute('aria-label', `Nutrition today: ${fmtNum(tot.kcal)} of ${fmtNum(tg.kcal)} kcal, ${fmtNum(tot.protein)} of ${fmtNum(tg.protein)} g protein. Open food log.`);
-  $('#nutritionCard').innerHTML = `<div class="card-h"><h2><svg class="i"><use href="#i-food"/></svg>Nutrition</h2><span class="chip ${has ? 'ok' : 'grey'}">${has ? `${has} item${has === 1 ? '' : 's'}` : 'Not logged'}</span></div>
-  <div class="nut-rings">${activityRings(tot, tg)}${ringLegend(tot, tg)}</div>
-  <div class="nut-card-foot"><span class="nut-card-left${pr.over ? ' over' : ''}">${esc(pr.text)}</span><span class="nut-card-go">${has ? 'Open food log' : 'Log today’s food'}${ICON('right')}</span></div>`;
+  const t = today(), kc = kcalOn(t), kt = kcalTarget(t), pr = kcalProgress(kc || 0, kt);
+  $('#nutritionCard').setAttribute('aria-label', `Calories today: ${kc == null ? 'not logged' : `${fmtNum(kc)} of ${fmtNum(kt)} kcal, ${pr.text}`}. Open Nutrition.`);
+  $('#nutritionCard').innerHTML = `<div class="card-h"><h2><svg class="i"><use href="#i-food"/></svg>Calories</h2><span class="chip ${kc == null ? 'grey' : 'ok'}">${kc == null ? 'Not logged' : 'Logged'}</span></div>
+  <div class="kcal-wrap kcal-card">${kcalRing(kc || 0, kt)}<div class="kcal-side"><div class="nut-card-left kcal-left${pr.over ? ' over' : ''}">${esc(kc == null ? `Target ${fmtNum(kt)} kcal` : pr.text)}</div>
+  <span class="nut-card-go">${kc == null ? 'Log today’s calories' : 'Edit today’s calories'}${ICON('right')}</span></div></div>`;
 }
 
 function renderRecoveryCard() {
@@ -861,10 +851,8 @@ function renderFocus() {
     for (let i = 0; i < span; i++) if (actsOn(addDays(t, -i), TRAINING_TYPES).length) hit++;
     consistency = `${Math.round(hit / span * 100)}%`;
   }
-  // food items count once per day here (a day's food log = one "nutrition" log)
   const wFrom = maxDate(days[0], START);
-  const weekFoodDays = new Set(actsIn(wFrom, days[6], ['food']).map(a => a.date)).size;
-  const weekActs = actsIn(wFrom, days[6]).filter(a => a.type !== 'weight' && a.type !== 'food').length + weekFoodDays;
+  const weekActs = actsIn(wFrom, days[6]).filter(a => a.type !== 'weight').length; // a day's calories = one log
   const nx = nextUp('gym');
   const checkDays = days.filter(x => x <= t && x >= START);
   const avg = checkDays.length ? Math.round(checkDays.reduce((s, x) => s + CHECKLIST.filter(([k]) => checked(x, k)).length, 0) / (checkDays.length * CHECKLIST.length) * 100) : 0;
@@ -992,53 +980,75 @@ function histItem(a, title) {
   return `<div class="hist-item"><div class="m"><b>${esc(title)}</b><span>${recordBody(a).replace(/<\/?div[^>]*>/g, ' ')}</span></div><button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${esc(a.id)}" aria-label="Delete ${esc(recordTitle(a))} from ${esc(fmtDMY(a.date))}">Delete</button></div>`;
 }
 
-// ---------- nutrition: food log, saved meals, targets ----------
-// Food items are 'food' activities (sync / undo / delete like every other log). Saved meals and
-// target history live in S.savedMeals / S.targets and merge the same way (js/merge.js).
-const fmtMacro = (k, v) => fmtNum(v, k === 'kcal' || Number.isInteger(round1(v)) ? 0 : 1);
-function qtyText(d) {
-  const q = Number(d?.qty);
-  if (!(q > 0)) return '';
-  const unit = d.unit === 'serving' ? (q === 1 ? 'serving' : 'servings') : (d.unit || '');
-  return `${fmtNum(q, Number.isInteger(q) ? 0 : 1)} ${unit}`.trim();
-}
-function macroLine(d) {
-  return `${fmtNum(d.kcal || 0)} kcal · P ${fmtMacro('protein', d.protein || 0)} g · C ${fmtMacro('carbs', d.carbs || 0)} g · F ${fmtMacro('fat', d.fat || 0)} g${Number(d.fibre) ? ` · Fibre ${fmtMacro('fibre', d.fibre)} g` : ''}`;
-}
-function macroRow(k, tot, tg) {
-  const [, label, unit] = MACROS.find(m => m[0] === k);
-  const pr = macroProgress(tot[k], tg[k], unit);
-  return `<div class="macro${pr.over ? ' over' : ''}" data-macro="${k}"><div class="macro-top"><span class="lbl">${label}</span><span class="val">${fmtMacro(k, tot[k])} / ${fmtNum(tg[k])} ${unit} · <b>${pr.pct}%</b></span></div><div class="bar"><i style="width:${pr.bar}%"></i></div><div class="macro-sub">${esc(pr.text)}</div></div>`;
-}
-// Apple Activity-style rings, outer → inner: Calories (theme accent), Protein, Carbs, Fat, Fibre
-// (fixed colours in every theme). Over 100% the ring keeps going round with a darker,
-// shadowed tail (shown up to 200%).
-const RING_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'fibre'];
-function activityRings(tot, tg) {
-  const W = 13, GAP = 3, R0 = 92;
-  const label = RING_KEYS.map(k => { const [, l, u] = MACROS.find(m => m[0] === k); return `${l} ${fmtMacro(k, tot[k])} of ${fmtNum(tg[k])} ${u}`; }).join(', ');
-  const rings = RING_KEYS.map((k, i) => {
-    const r = R0 - i * (W + GAP), C = 2 * Math.PI * r, p = tg[k] > 0 ? tot[k] / tg[k] : 0;
-    const base = Math.min(1, p), lap = Math.max(0, Math.min(1, p - 1));
-    const arc = (len, cls) => `<circle class="ar-fill${cls}" cx="100" cy="100" r="${r}" stroke-dasharray="${(len * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 100 100)"/>`;
-    return `<g class="ar ar-${k}${p > 1 ? ' ar-over' : ''}" data-ring="${k}" data-pct="${Math.round(p * 100)}" style="--c:${C.toFixed(1)}"><circle class="ar-track" cx="100" cy="100" r="${r}"/>${base > 0 ? arc(base, '') : ''}${lap > 0 ? arc(lap, ' ar-lap') : ''}</g>`;
-  }).join('');
-  return `<div class="arings" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 200 200" aria-hidden="true">${rings}</svg></div>`;
-}
-// Legend next to the rings: coloured dot + name + "eaten / target unit".
-function ringLegend(tot, tg) {
-  return `<ul class="alegend">${RING_KEYS.map(k => { const [, l, u] = MACROS.find(m => m[0] === k); return `<li class="al-${k}" data-macro="${k}"><i aria-hidden="true"></i><span>${l}</span><b>${fmtMacro(k, tot[k])} / ${fmtNum(tg[k])} ${u}</b></li>`; }).join('')}</ul>`;
-}
-
-let nutDay = null;      // selected day on the Nutrition page; null = follow today
-let quickMeal = null;   // meal the quick-add buttons add to
+// ---------- nutrition: one calorie total per day ----------
+// The day's total is a 'calories' activity with a fixed id per date (kcal-DATE), so logging again
+// updates it on every device (newest wins, like every other record — see js/merge.js).
+// The calorie target is date-effective (S.targets), so past days keep the target they had.
+let nutDay = null; // selected day on the Nutrition page; null = follow today
+let nutTargetDay = null; // day the target editor was drawn for (keeps it open across re-renders of that day)
 const nutDate = () => (nutDay && nutDay < today() ? nutDay : today());
-const mealOf = a => (MEAL_NAMES[a.details?.meal] ? a.details.meal : 'other');
-const savedById = id => S.savedMeals.find(m => m.id === id);
-const savedUses = () => { const c = {}; for (const a of S.activities) if (a.type === 'food' && a.details?.savedMealId) c[a.details.savedMealId] = (c[a.details.savedMealId] || 0) + 1; return c; };
-const opts = (list, value) => list.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
-// Saved meals / targets: same id + updatedAt + tombstone rules as activities.
+// Apple Activity-style single ring: theme accent; past 100% a darker, shadowed lap overlaps it.
+function kcalRing(eaten, target) {
+  const W = 18, r = 88, C = 2 * Math.PI * r, p = target > 0 ? eaten / target : 0;
+  const base = Math.min(1, p), lap = Math.max(0, Math.min(1, p - 1));
+  const arc = (len, cls) => `<circle class="ar-fill${cls}" style="stroke-width:${W}" cx="100" cy="100" r="${r}" stroke-dasharray="${(len * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 100 100)"/>`;
+  return `<div class="arings kring" role="img" aria-label="${esc(`${fmtNum(eaten)} of ${fmtNum(target)} kcal`)}"><svg viewBox="0 0 200 200" aria-hidden="true">
+    <g class="ar ar-kcal${p > 1 ? ' ar-over' : ''}" data-ring="kcal" data-pct="${Math.round(p * 100)}" style="--c:${C.toFixed(1)}"><circle class="ar-track" style="stroke-width:${W}" cx="100" cy="100" r="${r}"/>${base > 0 ? arc(base, '') : ''}${lap > 0 ? arc(lap, ' ar-lap') : ''}</g>
+    <text class="kr-num" x="100" y="102" text-anchor="middle">${fmtNum(eaten)}</text><text class="kr-unit" x="100" y="128" text-anchor="middle">of ${fmtNum(target)} kcal</text></svg></div>`;
+}
+
+function renderNutrition() {
+  const d = nutDate(), t = today(), kc = kcalOn(d), tg = kcalTargetFor(S.targets, d), pr = kcalProgress(kc || 0, tg.kcal);
+  const inp = $('#nutDay');
+  inp.max = t; inp.value = d;
+  $('.nut-next').disabled = d >= t;
+  $('#nutTodayBtn').disabled = d === t;
+  const rec = kcalRec(d);
+  // a re-render (e.g. a background sync) must not wipe what is being typed or close the target editor
+  const ae = document.activeElement, typing = ae?.id && $('#nutTotals').contains(ae) && ae.tagName === 'INPUT' ? { id: ae.id, v: ae.value } : null;
+  const targetOpen = $('#nutTotals .kcal-target')?.open && nutTargetDay === d;
+  $('#nutTotals').innerHTML =`<div class="card-h"><div><div class="eyebrow">${d === t ? 'Today' : esc(weekdayLong(d))}</div><h2>${esc(fmtDMY(d))}</h2></div><span class="chip ${kc == null ? 'grey' : 'ok'}">${kc == null ? 'Not logged' : 'Logged'}</span></div>
+  <div class="kcal-wrap">${kcalRing(kc || 0, tg.kcal)}
+    <div class="kcal-side">
+      <div class="nut-card-left kcal-left${pr.over ? ' over' : ''}" id="kcalLeft">${esc(kc == null ? `Target ${fmtNum(tg.kcal)} kcal` : pr.text)}</div>
+      <form class="kcal-form" data-form="kcal" novalidate>
+        <div class="field"><label for="kcalIn">${d === t ? 'Total calories today' : `Total calories · ${esc(fmtDM(d))}`} (kcal)</label>
+          <input class="input" id="kcalIn" type="number" inputmode="numeric" min="0" max="20000" step="1" placeholder="e.g. 2100" value="${kc == null ? '' : kc}"></div>
+        <button class="btn btn-primary" type="submit">${kc == null ? 'SAVE' : 'UPDATE'}</button>
+      </form>
+      <div class="form-msg" id="kcalMsg" aria-live="polite"></div>
+      ${rec ? `<button type="button" class="btn btn-sm btn-ghost kcal-clear" data-action="delete" data-id="${esc(rec.id)}">Clear this day</button>` : ''}
+    </div>
+  </div>
+  <details class="kcal-target">
+    <summary>Daily target: <b>${fmtNum(tg.kcal)} kcal</b> <span class="small">${tg.effective ? `· from ${esc(fmtDMY(tg.effective))}` : `· default from ${esc(fmtDMY(START))}`}</span> <span class="kcal-edit">Edit</span></summary>
+    <form class="kcal-form" data-form="kcal-target" novalidate>
+      <div class="field"><label for="kcalTargetIn">New target (kcal) · applies from ${esc(fmtDMY(d))}</label><input class="input" id="kcalTargetIn" type="number" inputmode="numeric" min="500" max="10000" step="1" value="${tg.kcal}"></div>
+      <button class="btn" type="submit">SAVE TARGET</button>
+    </form>
+    <div class="form-msg" id="kcalTargetMsg" aria-live="polite"></div>
+  </details>`;
+  nutTargetDay = d;
+  if (targetOpen) $('#nutTotals .kcal-target').open = true;
+  if (typing) { const el = document.getElementById(typing.id); if (el) { el.value = typing.v; el.focus({ preventScroll: true }); } }
+  renderNutWeek(d);
+}
+
+// This week: average calories over the days that have a total (from the program start on).
+function renderNutWeek(d) {
+  const days = weekDays(d).filter(x => x <= today() && x >= START), logged = days.filter(x => kcalOn(x) != null), n = logged.length;
+  const avg = n ? logged.reduce((s, x) => s + kcalOn(x), 0) / n : 0;
+  const within = logged.filter(x => kcalOn(x) <= kcalTarget(x)).length;
+  $('#nutWeek').innerHTML = `<div class="card-h"><h2>This week</h2><span class="chip grey">${esc(fmtDM(weekStart(d)))} – ${esc(fmtDM(addDays(weekStart(d), 6)))}</span></div>
+  <div class="kpis kpis-3">
+    <div class="kpi"><div class="k">Avg calories</div><div class="v">${n ? fmtNum(avg) : '—'}<small>kcal</small></div></div>
+    <div class="kpi"><div class="k">Days logged</div><div class="v">${n}<small>/ ${days.length || 0}</small></div></div>
+    <div class="kpi accent"><div class="k">Within target</div><div class="v">${within}<small>/ ${n} day${n === 1 ? '' : 's'}</small></div></div>
+  </div>`;
+}
+
+// Target history (S.targets): same id + updatedAt + tombstone rules as activities.
 function upsertIn(coll, rec) {
   const r = { ...rec, updatedAt: nowIso() };
   const i = S[coll].findIndex(x => x.id === r.id);
@@ -1052,192 +1062,11 @@ function removeIn(coll, id) {
   S.deleted[id] = nowIso();
   persist();
 }
-
-function renderNutrition() {
-  const d = nutDate(), t = today(), items = foodOn(d), tot = dayTotals(d), tg = targetsOn(d);
-  const inp = $('#nutDay');
-  inp.max = t; inp.value = d;
-  $('.nut-next').disabled = d >= t;
-  $('#nutTodayBtn').disabled = d === t;
-  const kp = macroProgress(tot.kcal, tg.kcal, 'kcal');
-  $('#nutTotals').innerHTML = `<div class="card-h"><div><div class="eyebrow">${d === t ? 'Today' : esc(weekdayLong(d))}</div><h2>${esc(fmtDMY(d))}</h2></div><span class="chip ${items.length ? 'ok' : 'grey'}">${items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'Nothing logged'}</span></div>
-  <div class="nut-rings nut-rings-lg">${activityRings(tot, tg)}<div>${ringLegend(tot, tg)}<div class="nut-card-left${kp.over ? ' over' : ''}">${esc(kp.text)}</div></div></div>
-  <div class="macros">${['protein', 'carbs', 'fat', 'fibre'].map(k => macroRow(k, tot, tg)).join('')}</div>
-  <p class="small" style="margin-top:12px">Targets ${tg.effective ? `effective from ${esc(fmtDMY(tg.effective))}` : `(defaults, effective from ${esc(fmtDMY(START))})`} · change them under <b>Targets</b> below.</p>`;
-  renderMealBreakdown(items, tot);
-  renderNutWeek(d);
-  renderQuickAdd(d);
-  renderMeals(d, items);
-  renderSavedList();
-  renderTargetsPanel();
-}
-
-// Per-meal breakdown: kcal and % share of the day; tap a row to jump to that meal's section.
-function renderMealBreakdown(items, tot) {
-  $('#nutBreak').innerHTML = `<div class="card-h"><h2>Meals</h2><span class="chip grey">share of ${fmtNum(tot.kcal)} kcal</span></div>
-  <div class="mbreak">${MEALS.map(([k, l]) => {
-    const kc = sumMacros(items.filter(a => mealOf(a) === k).map(a => a.details || {})).kcal;
-    const share = tot.kcal > 0 ? Math.round(kc / tot.kcal * 100) : 0;
-    return `<button type="button" class="mb-row${kc ? '' : ' is-empty'}" data-action="nut-jump" data-meal="${k}" aria-label="${esc(l)}: ${fmtNum(kc)} kcal, ${share}% of the day. Jump to ${esc(l)}">
-      <span class="mb-name">${esc(l)}</span><span class="mb-val">${fmtNum(kc)} kcal · ${share}%</span><span class="bar"><i style="width:${share}%"></i></span></button>`;
-  }).join('')}</div>`;
-}
-function renderNutWeek(d) {
-  const days = weekDays(d).filter(x => x <= today() && x >= START);
-  const logged = days.filter(x => foodOn(x).length);
-  const sum = logged.reduce((s, x) => { const tt = dayTotals(x); s.kcal += tt.kcal; s.protein += tt.protein; return s; }, { kcal: 0, protein: 0 });
-  const hit = logged.filter(x => dayProtein(x) >= targetsOn(x).protein).length;
-  const n = logged.length;
-  $('#nutWeek').innerHTML = `<div class="card-h"><h2>This week</h2><span class="chip grey">${esc(fmtDM(weekStart(d)))} – ${esc(fmtDM(addDays(weekStart(d), 6)))}</span></div>
-  <div class="kpis kpis-3">
-    <div class="kpi"><div class="k">Avg calories</div><div class="v">${n ? fmtNum(sum.kcal / n) : '—'}<small>kcal</small></div></div>
-    <div class="kpi"><div class="k">Avg protein</div><div class="v">${n ? fmtNum(sum.protein / n) : '—'}<small>g</small></div></div>
-    <div class="kpi accent"><div class="k">Protein hit</div><div class="v">${hit}<small>/ ${n} day${n === 1 ? '' : 's'}</small></div></div>
-  </div>
-  <p class="small" style="margin-top:10px">${n ? `Averages over the ${n} day${n === 1 ? '' : 's'} with food logged this week.` : 'No food logged this week yet.'}</p>`;
-}
-
-function renderQuickAdd(d) {
-  const uses = savedUses();
-  const top = [...S.savedMeals].sort((a, b) => (uses[b.id] || 0) - (uses[a.id] || 0) || a.name.localeCompare(b.name)).slice(0, 6);
-  if (!quickMeal) quickMeal = defaultMealForTime();
-  $('#nutQuick').innerHTML = top.length
-    ? `<div class="card-h"><h2>Quick add</h2><label class="quick-to"><span class="small">Add to</span><select class="input input-sm" id="quickMeal" aria-label="Add quick items to meal">${opts(MEALS, quickMeal)}</select></label></div>
-       <div class="quick-chips">${top.map(m => { const tt = sumMacros(m.items); return `<button type="button" class="quick-chip" data-action="quick-add" data-id="${esc(m.id)}"><b>${esc(m.name)}</b><span>${fmtNum(tt.kcal)} kcal · P ${fmtMacro('protein', tt.protein)} g</span></button>`; }).join('')}</div>
-       <p class="small" style="margin-top:8px">One tap adds 1 serving to ${esc(fmtDMY(d))}. Use “+ Saved meal” in a meal for other servings.</p>`
-    : `<div class="card-h"><h2>Quick add</h2></div><p class="small">Create saved meals (below) and your most-used ones appear here as one-tap buttons.</p>`;
-}
-
-function foodRow(a) {
-  const d = a.details || {}, meal = mealOf(a);
-  return `<li class="food-item">
-    <div class="fi-main"><b>${esc(a.name || 'Food')}</b>${d.legacy ? ' <span class="chip grey">legacy</span>' : ''}${qtyText(d) ? ` <span class="small">${esc(qtyText(d))}</span>` : ''}<div class="small">${esc(macroLine(d))}</div></div>
-    <div class="fi-actions">
-      <button type="button" class="btn btn-sm" data-action="food-edit" data-id="${esc(a.id)}" aria-label="Edit ${esc(a.name)}">Edit</button>
-      <select class="input input-sm" data-move="${esc(a.id)}" aria-label="Move ${esc(a.name)} to another meal"><option value="">Move…</option>${MEALS.filter(([k]) => k !== meal).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
-      <button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">Delete</button>
-    </div></li>`;
-}
-function renderMeals(d, items) {
-  const noSaved = !S.savedMeals.length;
-  $('#nutMeals').innerHTML = MEALS.map(([key, label]) => {
-    const list = items.filter(a => mealOf(a) === key).sort(byTime), sub = sumMacros(list.map(a => a.details || {}));
-    return `<section class="card meal${list.length ? '' : ' is-empty'}" data-meal="${key}" aria-label="${esc(label)}">
-      <div class="meal-h"><h3>${esc(label)}</h3><span class="meal-sub">${list.length ? `${fmtNum(sub.kcal)} kcal · P ${fmtMacro('protein', sub.protein)} g · C ${fmtMacro('carbs', sub.carbs)} · F ${fmtMacro('fat', sub.fat)}` : ''}</span></div>
-      ${list.length ? `<ul class="food-list">${list.map(foodRow).join('')}</ul>` : ''}
-      <div class="meal-actions"><button type="button" class="btn btn-sm btn-ghost" data-action="food-add" data-meal="${key}">${ICON('plus')}Add food</button><button type="button" class="btn btn-sm" data-action="saved-add" data-meal="${key}"${noSaved ? ' disabled title="Create a saved meal first"' : ''}>${ICON('plus')}Saved meal</button></div>
-    </section>`;
-  }).join('');
-}
-
-function renderSavedList() {
-  const uses = savedUses(), list = [...S.savedMeals].sort((a, b) => a.name.localeCompare(b.name));
-  $('#savedCount').textContent = list.length ? `· ${list.length}` : '';
-  $('#savedList').innerHTML = list.length ? list.map(m => {
-    const tt = sumMacros(m.items);
-    return `<div class="hist-item saved-item"><div class="m"><b>${esc(m.name)}</b><span>${m.items.length} ingredient${m.items.length === 1 ? '' : 's'} · ${esc(macroLine(tt))}${uses[m.id] ? ` · used ${uses[m.id]}×` : ''}</span></div>
-      <div class="row" style="gap:6px"><button type="button" class="btn btn-sm btn-ghost" data-action="saved-add" data-saved="${esc(m.id)}">Add</button><button type="button" class="btn btn-sm" data-action="saved-edit" data-id="${esc(m.id)}">Edit</button><button type="button" class="btn btn-sm btn-danger" data-action="saved-del" data-id="${esc(m.id)}" aria-label="Delete saved meal ${esc(m.name)}">Delete</button></div></div>`;
-  }).join('') : '<div class="empty">No saved meals yet.</div>';
-}
-
-function renderTargetsPanel() {
-  const t = today(), tg = targetsOn(t);
-  $('#targetsSummary').textContent = `· ${fmtNum(tg.kcal)} kcal · ${fmtNum(tg.protein)} g protein`;
-  const form = $('form[data-form="targets"]');
-  if (!form.contains(document.activeElement)) {
-    $('#tgKcal').value = tg.kcal; $('#tgProtein').value = tg.protein; $('#tgCarbs').value = tg.carbs; $('#tgFat').value = tg.fat; $('#tgFibre').value = tg.fibre;
-    if (!$('#tgFrom').value) $('#tgFrom').value = t;
-  }
-  const hist = [...S.targets].sort((a, b) => b.effective.localeCompare(a.effective));
-  $('#targetsHistory').innerHTML = hist.length
-    ? hist.map(x => `<div class="hist-item"><div class="m"><b>From ${esc(fmtDMY(x.effective))}</b><span>${fmtNum(x.kcal)} kcal · P ${fmtNum(x.protein)} g · C ${fmtNum(x.carbs)} g · F ${fmtNum(x.fat)} g · Fibre ${fmtNum(x.fibre)} g</span></div><button type="button" class="btn btn-sm btn-danger" data-action="target-del" data-id="${esc(x.id)}" aria-label="Remove targets from ${esc(fmtDMY(x.effective))}">Remove</button></div>`).join('')
-    : `<div class="small">Using the defaults from ${esc(fmtDMY(START))}: 2,200 kcal · 160 g protein · 245 g carbs · 65 g fat · 35 g fibre.</div>`;
-}
-
-// --- dialogs ---
-let foodEditId = null, savedEditId = null;
-function openFoodDialog({ meal, id } = {}) {
-  const a = id ? S.activities.find(x => x.id === id) : null, d = a?.details || {};
-  foodEditId = a ? a.id : null;
-  $('#fdTitle').textContent = a ? 'Edit food' : `Add food · ${MEAL_NAMES[meal] || 'Other'}`;
-  $('#fdSubmit').textContent = a ? 'SAVE' : 'ADD';
-  $('#fdMeal').innerHTML = opts(MEALS, a ? mealOf(a) : (meal || 'other'));
-  $('#fdUnit').innerHTML = opts(UNITS.map(u => [u, u]), d.unit || 'g');
-  $('#fdName').value = a ? (a.name || '') : '';
-  $('#fdQty').value = a ? (d.qty ?? '') : '';
-  for (const [k, id2] of [['kcal', 'fdKcal'], ['protein', 'fdProtein'], ['carbs', 'fdCarbs'], ['fat', 'fdFat'], ['fibre', 'fdFibre']]) $(`#${id2}`).value = a ? (d[k] ?? '') : '';
-  clearErr($('#foodDialog form'), $('#fdMsg'));
-  $('#foodDialog').showModal();
-  $('#fdName').focus();
-}
 function readNum(el, { min = 0, max = 10000, required = false } = {}) {
   const raw = el.value.trim();
   if (raw === '') return required ? NaN : 0;
   const v = Number(raw);
-  return Number.isFinite(v) && v >= min && v <= max ? round1(v) : NaN;
-}
-
-function servingsValue() {
-  const r = $('input[name="serv"]:checked')?.value;
-  return r === 'custom' ? Number($('#saCustom').value) : Number(r);
-}
-function updateSavedPreview() {
-  $('#saCustom').hidden = $('input[name="serv"]:checked')?.value !== 'custom';
-  const m = savedById($('#saMeal').value), s = servingsValue();
-  $('#saPreview').textContent = m && s > 0 ? `${fmtNum(s, Number.isInteger(s) ? 0 : 2)} × ${m.name} = ${macroLine(scaleMacros(sumMacros(m.items), s))}` : 'Choose a saved meal and servings.';
-}
-function openSavedAdd({ meal, savedId } = {}) {
-  if (!S.savedMeals.length) { toast('Create a saved meal first'); return; }
-  const list = [...S.savedMeals].sort((a, b) => a.name.localeCompare(b.name));
-  $('#saMeal').innerHTML = opts(list.map(m => [m.id, `${m.name} · ${fmtNum(sumMacros(m.items).kcal)} kcal`]), savedId || list[0].id);
-  $('#saTo').innerHTML = opts(MEALS, meal || quickMeal || defaultMealForTime());
-  $('#sv1').checked = true; $('#saCustom').value = '';
-  clearErr($('#savedAddDialog form'), $('#saMsg'));
-  updateSavedPreview();
-  $('#savedAddDialog').showModal();
-}
-function logSavedMeal(savedId, meal, servings) {
-  const m = savedById(savedId);
-  if (!m) return;
-  // copy the values: later edits to the saved meal never change this log
-  const scaled = scaleMacros(sumMacros(m.items), servings);
-  const ingredients = m.items.map(i => ({ name: i.name, qty: round1(Number(i.qty || 0) * servings), unit: i.unit, ...scaleMacros(i, servings) }));
-  logged([{ date: nutDate(), type: 'food', name: m.name, details: { meal, qty: servings, unit: 'serving', ...scaled, savedMealId: m.id, servings, ingredients } }],
-    `✓ ${m.name}${servings !== 1 ? ` ×${fmtNum(servings, Number.isInteger(servings) ? 0 : 2)}` : ''} added to ${MEAL_NAMES[meal]}`);
-}
-
-function smRowHtml(it = {}) {
-  const f = (k, label, extra = '') => `<label class="sm-f"><span>${label}</span><input class="input input-sm" data-f="${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(it[k] ?? '')}" ${extra}></label>`;
-  return `<div class="sm-row">
-    <label class="sm-f sm-name"><span>Ingredient</span><input class="input input-sm" data-f="name" maxlength="80" value="${esc(it.name || '')}" placeholder="e.g. Rolled oats"></label>
-    ${f('qty', 'Qty')}
-    <label class="sm-f"><span>Unit</span><select class="input input-sm" data-f="unit">${opts(UNITS.filter(u => u !== 'serving').map(u => [u, u]), it.unit || 'g')}</select></label>
-    ${f('kcal', 'kcal')}${f('protein', 'P g')}${f('carbs', 'C g')}${f('fat', 'F g')}${f('fibre', 'Fibre g')}
-    <button type="button" class="btn btn-sm btn-danger sm-del" data-action="sm-del-row" aria-label="Remove ingredient">${ICON('x')}</button>
-  </div>`;
-}
-function readSmRows() {
-  return $$('#smRows .sm-row').map(row => {
-    const g = k => row.querySelector(`[data-f="${k}"]`);
-    const it = { name: g('name').value.trim(), unit: g('unit').value };
-    for (const k of ['qty', 'kcal', 'protein', 'carbs', 'fat', 'fibre']) it[k] = readNum(g(k), { max: k === 'kcal' ? 10000 : k === 'qty' ? 100000 : 1000 });
-    return { row, it };
-  });
-}
-function updateSmTotals() {
-  const rows = readSmRows().map(r => r.it).filter(i => i.name);
-  $('#smTotals').textContent = rows.length ? `Meal total: ${macroLine(sumMacros(rows.map(i => Object.fromEntries(Object.entries(i).map(([k, v]) => [k, Number.isNaN(v) ? 0 : v])))))}` : 'Add at least one ingredient.';
-}
-function openSavedMeal(id) {
-  const m = id ? savedById(id) : null;
-  savedEditId = m ? m.id : null;
-  $('#smTitle').textContent = m ? 'Edit saved meal' : 'New saved meal';
-  $('#smName').value = m ? m.name : '';
-  $('#smRows').innerHTML = (m && m.items.length ? m.items : [{}]).map(smRowHtml).join('');
-  clearErr($('#savedMealDialog form'), $('#smMsg'));
-  updateSmTotals();
-  $('#savedMealDialog').showModal();
-  $('#smName').focus();
+  return Number.isFinite(v) && v >= min && v <= max ? Math.round(v) : NaN;
 }
 
 // ---------- recovery ----------
@@ -1253,16 +1082,14 @@ const openDays = new Set();
 const LOG_SECTIONS = [
   // training order everywhere: Core → Gym → Plyometrics → Basketball → Running
   ['DAILY CHECK-IN', ['weight', 'sleep']], ['CORE', ['core']], ['GYM', ['gym']], ['PLYOMETRICS', ['plyo']], ['BASKETBALL', ['basketball', 'match']], ['RUNNING', ['running']],
-  ['NUTRITION', ['food']], ['RECOVERY', ['recovery', 'meditation']], ['REST', ['rest']],
+  ['NUTRITION', ['calories']], ['RECOVERY', ['recovery', 'meditation']], ['REST', ['rest']],
 ];
 const logRec = (a, note = '') => `<div class="log-rec"><div class="m"><b>${esc(recordTitle(a))}${note ? ` <span class="small">${note}</span>` : ''}</b>${recordBody(a)}</div><button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="${esc(a.id)}" aria-label="Delete ${esc(recordTitle(a))}">Delete</button></div>`;
-// Logs: nutrition for a day = totals vs that day's targets + items by meal, or "Missed".
+// Logs: a day's calorie total vs that day's target, or "Missed" (from the program start on).
 function nutritionLogSection(d, list) {
-  if (!list.length) return d >= START && d < today() ? '<div class="log-sec"><h4>NUTRITION · MISSED</h4><div class="small">No food logged on this day.</div></div>' : '';
-  const tot = sumMacros(list.map(a => a.details || {})), tg = targetsOn(d);
-  const totals = MACROS.map(([k, label, unit]) => `${label} ${fmtMacro(k, tot[k])} / ${fmtNum(tg[k])}${unit === 'kcal' ? ' kcal' : ' g'}`).join(' · ');
-  const byMeal = MEALS.map(([k, l]) => [l, list.filter(a => mealOf(a) === k)]).filter(([, l]) => l.length);
-  return `<div class="log-sec"><h4>NUTRITION · LOGGED</h4><div class="log-tot">${esc(totals)}</div>${byMeal.map(([l, items]) => `<div class="log-meal">${esc(l)} · ${fmtNum(sumMacros(items.map(a => a.details || {})).kcal)} kcal</div>${items.sort(byTime).map(a => logRec(a)).join('')}`).join('')}</div>`;
+  if (!list.length) return d >= START && d < today() ? '<div class="log-sec"><h4>NUTRITION · MISSED</h4><div class="small">No calories logged on this day.</div></div>' : '';
+  const kc = kcalOn(d), kt = kcalTarget(d);
+  return `<div class="log-sec"><h4>NUTRITION · ${fmtNum(kc)} / ${fmtNum(kt)} KCAL</h4>${list.sort(byUpdated).reverse().map((a, i) => logRec(a, i ? '· superseded same-day entry' : esc(kcalProgress(kc, kt).text))).join('')}</div>`;
 }
 function logDates() {
   const t = today(), set = new Set();
@@ -1422,72 +1249,27 @@ const FORMS = {
     distEl.value = ''; timeEl.value = ''; $('#runNotes').value = '';
     updatePace();
   },
-  food(form) {
-    const msg = $('#fdMsg'); clearErr(form, msg);
-    const name = $('#fdName').value.trim(), meal = $('#fdMeal').value, unit = $('#fdUnit').value;
-    if (!name) return fieldErr($('#fdName'), msg, 'Enter the food name.');
-    const qty = readNum($('#fdQty'), { min: 0, max: 100000, required: true });
-    if (!(qty > 0)) return fieldErr($('#fdQty'), msg, 'Enter a quantity above 0.');
-    const v = {};
-    for (const [k, id, max, req] of [['kcal', 'fdKcal', 10000, true], ['protein', 'fdProtein', 1000], ['carbs', 'fdCarbs', 1000], ['fat', 'fdFat', 1000], ['fibre', 'fdFibre', 1000]]) {
-      v[k] = readNum($(`#${id}`), { max, required: req });
-      if (Number.isNaN(v[k])) return fieldErr($(`#${id}`), msg, k === 'kcal' ? 'Enter calories (0 is fine for supplements), up to 10,000.' : `${k[0].toUpperCase() + k.slice(1)} must be 0–${max} g.`);
-    }
-    // no timed guard here: closing the dialog is what prevents a double submit
-    const details = { meal, qty, unit, ...v };
-    $('#foodDialog').close();
-    const a = foodEditId && S.activities.find(x => x.id === foodEditId);
-    if (a) updated({ ...a }, { ...a, name, details: { ...a.details, ...details } }, `✓ ${name} updated`);
-    else logged([{ date: nutDate(), type: 'food', name, details }], `✓ ${name} added to ${MEAL_NAMES[meal]}`);
-  },
-  'saved-add'(form) {
-    const msg = $('#saMsg'); clearErr(form, msg);
-    const s = servingsValue();
-    if (!(s >= 0.1 && s <= 20)) return fieldErr($('#saCustom').hidden ? null : $('#saCustom'), msg, 'Servings must be between 0.1 and 20.');
-    $('#savedAddDialog').close();
-    logSavedMeal($('#saMeal').value, $('#saTo').value, Math.round(s * 100) / 100);
-  },
-  'saved-meal'(form) {
-    const msg = $('#smMsg'); clearErr(form, msg);
-    const name = $('#smName').value.trim();
-    if (!name) return fieldErr($('#smName'), msg, 'Give the saved meal a name.');
-    const rows = readSmRows().filter(({ row, it }) => it.name || [...row.querySelectorAll('input[type=number]')].some(i => i.value !== ''));
-    if (!rows.length) return fieldErr(null, msg, 'Add at least one ingredient.');
-    const items = [];
-    for (const { row, it } of rows) {
-      if (!it.name) return fieldErr(row.querySelector('[data-f="name"]'), msg, 'Every ingredient needs a name.');
-      for (const k of ['qty', 'kcal', 'protein', 'carbs', 'fat', 'fibre']) if (Number.isNaN(it[k])) return fieldErr(row.querySelector(`[data-f="${k}"]`), msg, `Check ${it.name}: numbers must be 0 or more.`);
-      items.push(it);
-    }
-    $('#savedMealDialog').close();
-    const prev = savedEditId && savedById(savedEditId);
-    if (prev) {
-      const copy = { ...prev };
-      upsertIn('savedMeals', { ...prev, name, items });
-      render();
-      toast(`✓ ${name} saved`, () => { upsertIn('savedMeals', copy); render(); toast('Undone — previous version restored'); });
-    } else {
-      const rec = upsertIn('savedMeals', { id: `sm-${uid()}`, name, items, createdAt: nowIso() });
-      render();
-      toast(`✓ ${name} created`, () => { removeIn('savedMeals', rec.id); render(); toast('Undone — saved meal removed'); });
-    }
-  },
-  targets(form, btn) {
-    const msg = $('#tgMsg'); clearErr(form, msg);
-    const from = $('#tgFrom').value;
-    if (!isDateKey(from)) return fieldErr($('#tgFrom'), msg, 'Pick the date these targets start.');
-    const v = {};
-    for (const [k, id, min, max] of [['kcal', 'tgKcal', 500, 10000], ['protein', 'tgProtein', 0, 600], ['carbs', 'tgCarbs', 0, 1500], ['fat', 'tgFat', 0, 500], ['fibre', 'tgFibre', 0, 200]]) {
-      v[k] = readNum($(`#${id}`), { min, max, required: true });
-      if (Number.isNaN(v[k])) return fieldErr($(`#${id}`), msg, `${k === 'kcal' ? 'Calories' : k[0].toUpperCase() + k.slice(1)} must be ${min}–${max}.`);
-    }
+  kcal(form, btn) {
+    const msg = $('#kcalMsg'); clearErr(form, msg);
+    const v = readNum($('#kcalIn'), { min: 0, max: 20000, required: true });
+    if (Number.isNaN(v)) return fieldErr($('#kcalIn'), msg, 'Enter the day’s total calories (0–20,000 kcal).');
     if (busy(btn)) return;
-    const id = `tgt-${from}`, prev = S.targets.find(x => x.id === id);
-    const copy = prev ? { ...prev } : null;
-    upsertIn('targets', { id, effective: from, ...v });
-    document.activeElement?.blur();
+    const d = nutDate(), prev = kcalRec(d);
+    const next = { id: kcalId(d), date: d, type: 'calories', name: 'Calories', createdAt: prev?.createdAt || nowIso(), details: { kcal: v } };
+    const label = d === today() ? 'today' : fmtDM(d);
+    if (prev) updated({ ...prev }, next, `✓ Calories ${label}: ${fmtNum(v)} kcal`);
+    else { const r = upsertAct(next); render(); toast(`✓ Calories ${label}: ${fmtNum(v)} kcal`, () => { removeActs([r.id]); render(); toast('Undone — entry removed'); }); }
+  },
+  'kcal-target'(form, btn) {
+    const msg = $('#kcalTargetMsg'); clearErr(form, msg);
+    const v = readNum($('#kcalTargetIn'), { min: 500, max: 10000, required: true });
+    if (Number.isNaN(v)) return fieldErr($('#kcalTargetIn'), msg, 'Target must be 500–10,000 kcal.');
+    if (busy(btn)) return;
+    const from = nutDate(), id = `tgt-${from}`, prev = S.targets.find(x => x.id === id), copy = prev ? { ...prev } : null;
+    upsertIn('targets', { id, effective: from, kcal: v });
+    nutTargetDay = null; // close the editor once saved
     render();
-    toast(`✓ Targets saved from ${fmtDMY(from)}`, () => { if (copy) upsertIn('targets', copy); else removeIn('targets', id); render(); toast('Undone — targets restored'); });
+    toast(`✓ Target ${fmtNum(v)} kcal from ${fmtDMY(from)}`, () => { if (copy) upsertIn('targets', copy); else removeIn('targets', id); render(); toast('Undone — target restored'); });
   },
   meditation(form, btn) {
     const msg = $('#medMsg'); clearErr(form, msg);
@@ -1556,32 +1338,8 @@ document.addEventListener('click', e => {
   else if (act === 'log-more') { logLimit += 30; renderLogs(); }
   // nutrition
   else if (act === 'open-nutrition') { e.preventDefault(); nutDay = null; showPage('nutrition'); }
-  else if (act === 'nut-jump') {
-    const sec = $(`#nutMeals .meal[data-meal="${el.dataset.meal}"]`);
-    if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash'); }
-  }
   else if (act === 'nut-step') { const d = addDays(nutDate(), Number(el.dataset.step)); nutDay = d < today() ? d : null; renderNutrition(); }
   else if (act === 'nut-today') { nutDay = null; renderNutrition(); }
-  else if (act === 'food-add') openFoodDialog({ meal: el.dataset.meal || defaultMealForTime() });
-  else if (act === 'food-edit') openFoodDialog({ id: el.dataset.id });
-  else if (act === 'saved-add') openSavedAdd({ meal: el.dataset.meal, savedId: el.dataset.saved });
-  else if (act === 'quick-add') { if (!busy(el)) logSavedMeal(el.dataset.id, quickMeal || defaultMealForTime(), 1); }
-  else if (act === 'saved-new') openSavedMeal(null);
-  else if (act === 'saved-edit') openSavedMeal(el.dataset.id);
-  else if (act === 'saved-del') {
-    const m = savedById(el.dataset.id);
-    if (m && confirm(`Delete saved meal “${m.name}”? Past logs that used it are not affected.`)) {
-      const copy = { ...m };
-      removeIn('savedMeals', m.id); render();
-      toast(`Saved meal deleted`, () => { upsertIn('savedMeals', copy); render(); toast('Restored'); });
-    }
-  }
-  else if (act === 'target-del') {
-    const x = S.targets.find(t => t.id === el.dataset.id);
-    if (x) { const copy = { ...x }; removeIn('targets', x.id); render(); toast(`Targets from ${fmtDMY(x.effective)} removed`, () => { upsertIn('targets', copy); render(); toast('Restored'); }); }
-  }
-  else if (act === 'sm-add-row') { $('#smRows').insertAdjacentHTML('beforeend', smRowHtml()); $('#smRows .sm-row:last-child [data-f="name"]').focus(); updateSmTotals(); }
-  else if (act === 'sm-del-row') { const rows = $$('#smRows .sm-row'); if (rows.length > 1) el.closest('.sm-row').remove(); else el.closest('.sm-row').querySelectorAll('input').forEach(i => { i.value = ''; }); updateSmTotals(); }
   else if (act === 'dialog-close') el.closest('dialog')?.close();
 });
 
@@ -1620,16 +1378,6 @@ $('#runTime').addEventListener('input', updatePace);
 for (const id of ['runDate', 'medDate']) $(`#${id}`).addEventListener('change', e => { e.target.dataset.auto = e.target.value === today() ? '1' : '0'; });
 // nutrition page wiring
 $('#nutDay').addEventListener('change', e => { const v = e.target.value; nutDay = isDateKey(v) && v < today() ? v : null; renderNutrition(); });
-$('#nutMeals').addEventListener('change', e => {
-  const sel = e.target.closest('select[data-move]');
-  if (!sel || !sel.value) return;
-  const a = S.activities.find(x => x.id === sel.dataset.move);
-  if (a) updated({ ...a }, { ...a, details: { ...a.details, meal: sel.value } }, `✓ ${a.name} moved to ${MEAL_NAMES[sel.value]}`);
-});
-$('#nutQuick').addEventListener('change', e => { if (e.target.id === 'quickMeal') quickMeal = e.target.value; });
-$('#savedAddDialog').addEventListener('change', updateSavedPreview);
-$('#saCustom').addEventListener('input', updateSavedPreview);
-$('#smRows').addEventListener('input', updateSmTotals);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && app.classList.contains('drawer-open')) closeDrawer(); });
 
 // iOS-style large titles: the small top-bar title fades in once the page's large title scrolls away.

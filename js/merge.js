@@ -1,11 +1,11 @@
 // Shared by the browser app and the Cloudflare Worker (worker.js), so both sides
 // merge state with exactly the same rules.
 //
-// State (schema v6):
+// State (schema v7):
 //   activities: [{ id, date:'YYYY-MM-DD', type, subtype?, code?, name, details, createdAt, updatedAt }]
-//               food log = one activity per item: type 'food', details { meal, qty, unit, kcal, protein, carbs, fat, fibre, ... }
-//   savedMeals: [{ id, name, items:[{ name, qty, unit, kcal, protein, carbs, fat, fibre }], createdAt, updatedAt }]
-//   targets:    [{ id, effective:'YYYY-MM-DD', kcal, protein, carbs, fat, fibre, updatedAt }] — a target applies from its date on
+//               nutrition = one calorie total per day: type 'calories', id 'kcal-YYYY-MM-DD', details { kcal }
+//   savedMeals: [...] — no longer used by the app; still merged so older data is never dropped
+//   targets:    [{ id, effective:'YYYY-MM-DD', kcal, updatedAt }] — the calorie target applies from its date on
 //   checks:     { 'YYYY-MM-DD': { taskKey: { v:boolean, t:isoTimestamp } } }
 //   deleted:    { id: isoTimestamp }   — tombstones (any collection) so deletes/undos propagate across devices
 //
@@ -19,7 +19,7 @@
 // record is tombstoned. Runs inside normalizeState, so every device and the Worker convert
 // identically and an old device can never bring the old record back.
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---- Fresh start for the 16 Nov 2026 program ------------------------------------
@@ -49,6 +49,32 @@ function legacyFood(a) {
   };
 }
 
+// v6 → v7: nutrition is one calorie total per day. A day's food items become a single 'calories'
+// entry (id kcal-DATE, kcal = sum of the items, stamped with the newest item) and the items are
+// tombstoned. Deterministic, so every device and the Worker convert identically, and an old
+// device that still sends food items is converted again instead of bringing them back.
+// A newer calories entry for the same day (edited after the conversion) always wins.
+export const kcalId = date => `kcal-${date}`;
+function foodToDailyCalories(out) {
+  const days = new Map();
+  out.activities = out.activities.filter(a => {
+    if (a.type !== 'food') return true;
+    const t = String(a.updatedAt || a.createdAt || '');
+    if (!(out.deleted[a.id] && out.deleted[a.id] >= t)) (days.get(a.date) || days.set(a.date, []).get(a.date)).push(a);
+    if (!out.deleted[a.id] || out.deleted[a.id] < t) out.deleted[a.id] = t;
+    return false;
+  });
+  for (const [date, items] of days) {
+    const stamp = items.map(i => String(i.updatedAt || i.createdAt || '')).sort().pop();
+    const created = items.map(i => String(i.createdAt || i.updatedAt || '')).sort()[0];
+    const kcal = Math.round(items.reduce((s, i) => s + num(i.details?.kcal), 0));
+    const id = kcalId(date), i = out.activities.findIndex(a => a.id === id);
+    if (i >= 0 && String(out.activities[i].updatedAt || '') >= stamp) continue;
+    const rec = { id, date, type: 'calories', name: 'Calories', createdAt: created, updatedAt: stamp, details: { kcal, fromFoodItems: items.length } };
+    if (i >= 0) out.activities[i] = rec; else out.activities.push(rec);
+  }
+}
+
 export function normalizeState(input) {
   const s = isObj(input) ? input : {};
   const out = blankState();
@@ -66,6 +92,7 @@ export function normalizeState(input) {
       }
       out.activities.push(a);
     }
+    foodToDailyCalories(out);
   }
   if (Array.isArray(s.savedMeals)) {
     for (const m of s.savedMeals) {
