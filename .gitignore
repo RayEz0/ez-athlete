@@ -1,4 +1,4 @@
 backups/
 .wrangler/
 tests/node_modules/
-tests/.state/
+tests/.state*
