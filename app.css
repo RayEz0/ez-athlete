@@ -416,7 +416,16 @@ details.prog.locked .ex input{opacity:.5}
 .day-date strong{font-size:16px}
 .day[open]{border-color:var(--a-soft2);box-shadow:var(--shadow)}
 .day[open] .chev{transform:rotate(180deg)}
-.day-body{padding:4px 16px 16px;border-top:1px solid var(--line2)}
+.day-body{padding:4px 16px 16px;border-top:1px solid var(--line2);overflow:hidden}
+/* collapsed day header: date + small summary chips (weight, sleep, kcal, sessions) */
+.day>summary{gap:10px}
+.day-date{flex:0 0 auto;min-width:58px}
+.day-date b{font-size:11px;letter-spacing:.1em}
+.day-date strong{white-space:nowrap}
+.day.is-today .day-date b{color:var(--a-ink)}
+.day-chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.day-chips .chip{padding:3px 8px;font-size:11px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.day .chev{transition:transform .25s var(--ease,ease)}
 .log-sec{padding:12px 0;border-bottom:1px solid var(--line2)}
 .log-sec:last-child{border-bottom:0}
 .log-sec>h4{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--a-ink);margin-bottom:6px}

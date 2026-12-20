@@ -1078,7 +1078,10 @@ function renderRecovery() {
 
 // ---------- logs ----------
 let logLimit = 21;
-const openDays = new Set();
+// Day cards: today is expanded, every other day collapsed. A day the user opens or closes by hand keeps
+// that state (dayOpen) until the page reloads or the date changes (checkDayChange clears it).
+const dayOpen = new Map();
+const isDayOpen = d => (dayOpen.has(d) ? dayOpen.get(d) : d === today());
 const LOG_SECTIONS = [
   // training order everywhere: Core → Gym → Plyometrics → Basketball → Running
   ['DAILY CHECK-IN', ['weight', 'sleep']], ['CORE', ['core']], ['GYM', ['gym']], ['PLYOMETRICS', ['plyo']], ['BASKETBALL', ['basketball', 'match']], ['RUNNING', ['running']],
@@ -1101,16 +1104,22 @@ function logDates() {
   for (let d = t; d >= earliest; d = addDays(d, -1)) out.push(d);
   return { past: out, future: [...set].filter(d => d > t).sort() };
 }
+// One-line day header: small chips for weight, sleep, calories and training sessions (or Today / Missed).
 function dayStatus(d) {
-  const t = today(), acts = actsOn(d), rest = acts.some(a => a.type === 'rest'), n = acts.filter(a => a.type !== 'rest').length;
+  const t = today(), acts = actsOn(d), w = dailyValue('weight', d), sl = sleepOn(d), kc = kcalOn(d);
+  const sessions = acts.filter(a => TRAINING_TYPES.includes(a.type)).length, rest = acts.some(a => a.type === 'rest');
   const chips = [];
-  if (n) chips.push(`<span class="chip ok">${n} logged</span>`);
-  if (rest) chips.push('<span class="chip" style="background:#f0f9ff;color:#0369a1">Rest</span>');
-  if (!n && !rest) chips.push(d === t ? '<span class="chip">Today</span>' : d > t ? '<span class="chip grey">Future</span>' : d >= START ? '<span class="chip bad">Missed</span>' : '<span class="chip grey">No entry</span>');
-  return chips.join(' ');
+  if (w) chips.push(`<span class="chip grey" data-chip="weight">${fmtNum(w.details.kg, 1)} kg</span>`);
+  if (sl) chips.push(`<span class="chip grey" data-chip="sleep">${fmtNum(sl.details.hours, 1)} h</span>`);
+  if (kc != null) chips.push(`<span class="chip grey" data-chip="kcal">${fmtNum(kc)} kcal</span>`);
+  if (sessions) chips.push(`<span class="chip ok" data-chip="sessions">${sessions} session${sessions === 1 ? '' : 's'}</span>`);
+  if (rest) chips.push('<span class="chip" data-chip="rest" style="background:var(--rest-bg);color:var(--rest-ink)">Rest</span>');
+  if (!chips.length && !acts.length) chips.push(d === t ? '<span class="chip">Today</span>' : d > t ? '<span class="chip grey">Future</span>' : d >= START ? '<span class="chip bad">Missed</span>' : '<span class="chip grey">No entry</span>');
+  else if (!chips.length) chips.push(`<span class="chip grey">${acts.length} logged</span>`);
+  return chips.join('');
 }
 function dayBody(d) {
-  const acts = actsOn(d).sort(byTime);
+  const acts = actsOn(d).sort(byTime).reverse(); // newest first
   let html = '';
   for (const [title, types] of LOG_SECTIONS) {
     const list = acts.filter(a => types.includes(a.type));
@@ -1133,18 +1142,33 @@ function dayBody(d) {
   return html;
 }
 function dayCard(d) {
-  const t = today(), open = openDays.has(d);
-  return `<details class="day" data-date="${d}"${open ? ' open' : ''}><summary><span class="day-date"><b>${d === t ? 'Today · ' : ''}${esc(weekdayLong(d))}</b><strong>${esc(fmtDMY(d))}</strong></span><span class="row" style="gap:6px">${dayStatus(d)}</span><span class="chev" aria-hidden="true"><svg class="i"><use href="#i-down"/></svg></span></summary><div class="day-body">${open ? dayBody(d) : ''}</div></details>`;
+  const t = today(), open = isDayOpen(d), y = d.slice(0, 4) !== t.slice(0, 4) ? ` ${d.slice(0, 4)}` : '';
+  const short = toDate(d).toLocaleDateString(undefined, { weekday: 'short' });
+  return `<details class="day${d === t ? ' is-today' : ''}" data-date="${d}"${open ? ' open' : ''}><summary aria-label="${esc(`${d === t ? 'Today, ' : ''}${fmtDMY(d)}`)}"><span class="day-date"><b>${d === t ? 'Today' : esc(short)}</b><strong>${esc(fmtDM(d))}${y}</strong></span><span class="day-chips">${dayStatus(d)}</span><span class="chev" aria-hidden="true"><svg class="i"><use href="#i-down"/></svg></span></summary><div class="day-body">${open ? dayBody(d) : ''}</div></details>`;
 }
 function renderLogs() {
   const t = today();
-  if (!openDays.size) openDays.add(t);
-  const { past, future } = logDates();
+  const { past, future } = logDates(); // newest day first
   const shown = past.slice(0, logLimit);
   $('#logList').innerHTML = `<div class="log-today-head"><span class="eyebrow">Today</span><strong>${esc(fmtDMY(t).toUpperCase())}</strong></div>`
     + shown.map(dayCard).join('')
     + (future.length ? `<h3 style="margin:22px 0 10px">Future-dated entries</h3>${future.map(dayCard).join('')}` : '');
   $('#logMore').hidden = past.length <= logLimit;
+}
+// Tap a day header: expand/collapse with a height animation (instant with reduced motion).
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function toggleDay(det, open = !det.open) {
+  const d = det.dataset.date, body = $('.day-body', det);
+  dayOpen.set(d, open);
+  det.getAnimations?.({ subtree: true }).forEach(a => a.cancel());
+  if (open) {
+    if (!body.innerHTML) body.innerHTML = dayBody(d);
+    det.open = true;
+    if (!reduceMotion.matches && body.animate) body.animate([{ height: '0px', opacity: 0 }, { height: `${body.scrollHeight}px`, opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  } else if (!reduceMotion.matches && body.animate && det.open) {
+    const a = body.animate([{ height: `${body.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    a.onfinish = () => { if (dayOpen.get(d) === false) det.open = false; };
+  } else det.open = false;
 }
 
 // ---------- actions ----------
@@ -1334,7 +1358,7 @@ document.addEventListener('click', e => {
     const target = el.dataset.open && document.getElementById(el.dataset.open);
     if (target) { target.open = true; setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
   }
-  else if (act === 'jump-today') { openDays.add(today()); logLimit = Math.max(logLimit, 21); renderLogs(); $(`details.day[data-date="${today()}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (act === 'jump-today') { dayOpen.set(today(), true); logLimit = Math.max(logLimit, 21); renderLogs(); $(`details.day[data-date="${today()}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   else if (act === 'log-more') { logLimit += 30; renderLogs(); }
   // nutrition
   else if (act === 'open-nutrition') { e.preventDefault(); nutDay = null; showPage('nutrition'); }
@@ -1360,14 +1384,13 @@ $('#checklist').addEventListener('change', e => {
   if (currentPage === 'dashboard') { renderScorecard(); renderRecoveryCard(); renderFocus(); }
 });
 
-// Lazily build a Logs day body when it is opened.
-$('#logList').addEventListener('toggle', e => {
-  const det = e.target;
-  if (!det.matches?.('details.day')) return;
-  const d = det.dataset.date;
-  if (det.open) { openDays.add(d); const body = $('.day-body', det); if (!body.innerHTML) body.innerHTML = dayBody(d); }
-  else openDays.delete(d);
-}, true);
+// Day headers toggle through toggleDay (animated, remembered); the body is built lazily on first open.
+$('#logList').addEventListener('click', e => {
+  const sum = e.target.closest('details.day > summary');
+  if (!sum) return;
+  e.preventDefault();
+  toggleDay(sum.parentElement);
+});
 
 $('#themeSelect').addEventListener('change', e => {
   if (e.target.value === 'auto') EZTheme.clearManual(); else EZTheme.setManual(e.target.value, today());
@@ -1403,16 +1426,28 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Midnight rollover: new day → fresh checklist, new DAY number, weekly eligibility recalculated.
-let lastDay = today();
+// Midnight rollover: new day → fresh checklist, new DAY number, weekly eligibility recalculated, and in
+// Logs yesterday's card collapses while the new day's card appears on top, expanded. Works while the app
+// stays open: a timer fires at local midnight, and visibility / focus / pageshow (resume from sleep or
+// the background, where timers may not run) plus a 30 s safety interval catch anything it missed.
+let lastDay = today(), midnightTimer = null;
 function checkDayChange() {
   const t = today();
   if (t === lastDay) return;
   lastDay = t;
-  openDays.clear();
+  dayOpen.clear();
   applyTheme(); // new day → yesterday's manual choice expires, today's daily theme applies
   render();
+  scheduleMidnight();
 }
+function scheduleMidnight() {
+  clearTimeout(midnightTimer);
+  const now = new Date(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 500);
+  midnightTimer = setTimeout(() => { checkDayChange(); scheduleMidnight(); }, Math.max(1000, next - now));
+}
+scheduleMidnight();
+window.addEventListener('focus', checkDayChange);
+window.addEventListener('pageshow', checkDayChange);
 setInterval(checkDayChange, 30000);
 setInterval(() => { if (lsGet(DIRTY_KEY) === '1' || document.visibilityState === 'visible') syncNow(); }, 120000);
 

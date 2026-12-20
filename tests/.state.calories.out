@@ -1,0 +1,45 @@
+PASS  cloud: 20 Nov food items → one daily total 1,850 kcal — 1850
+PASS  cloud: 25 Nov → 2,100 kcal (deleted item not counted) — 2100
+PASS  cloud: no food items left; each is tombstoned so it cannot come back
+PASS  cloud: other history kept (weight, sleep, gym) + checklist ticks
+PASS  old app version re-sends a food item → ignored, 20 Nov stays 1,850
+PASS  device: its 28 Nov food items became one total (2,000 kcal) and synced
+PASS  device: got the cloud totals too (20 Nov 1,850, 25 Nov 2,100)
+PASS  3 Dec: DAY 1 — DAY 1
+PASS  stats count from 3 Dec: weight Start "—" (only 20 Nov weight), streak 0, This week Gym 0 / 4
+PASS  Logs keep all history: 20 Nov weight + sleep + calories, 25 Nov gym + calories
+PASS  Logs show the daily calorie totals: 1,850 / 2,100 / 2,000 — Fri20 Nov81.0 kg7.5 h1,850 kcalDAILY CHECK-INBodyweightWeight: 81.0 kgDeleteSleepSleep: 7.5 hrsDeleteNUTRITION · 1,850 / 2,200 KCALCalories 350 kcal remaining1,850 kcalDeleteCHECKLIST · 2 / 910,000 st
+PASS  Logs: no "Missed" before 3 Dec
+PASS  Nutrition: one input "Total calories today (kcal)", ring vs 2,200 kcal
+PASS  removed: food log, add-food dialog, saved meals, macro targets/rings/bars, meal breakdown, weekly protein — CaloriesNutritionOne number a day: your total calories. Log it once, change it any time. Day Today Today3 December 2026Not logged 0of 2,200 kcal Target 2,200 kcal Total calories today (kcal) SAVE Dail
+PASS  log 1,800 → "400 kcal remaining", ring 82%
+PASS  log again 2,500 → updates the same entry; "300 kcal over", over-lap shown
+PASS  UNDO restores the previous total (1,800)
+PASS  validation: negative number rejected
+PASS  ‹ goes to yesterday
+PASS  past day 28 Nov shows its total 2,000 in the input
+PASS  past day edited to 2,050
+PASS  Today button returns to today
+PASS  target edited to 2,500 from today → "700 kcal remaining"
+PASS  past days keep the old 2,200 target
+PASS  target editor closes after saving
+PASS  target validation (500–10,000)
+PASS  (a background re-render really happened)
+PASS  background sync while typing: target editor stays open, typed 2,600 kept, focus kept
+PASS  background sync while typing calories: typed value kept, nothing saved until Save
+PASS  This week: avg calories over logged days
+PASS  dashboard card: single ring + "700 kcal remaining"
+PASS  check-in shows Calories (1,800 kcal)
+PASS  checklist "160 g protein" is manual: not ticked by calorie logs
+PASS  …and still ticks manually
+PASS  tapping the card opens Nutrition for today
+PASS  backup export contains the daily calorie entries
+PASS  synced: cloud has today 1,800 + 28 Nov 2,050 + target 2,500
+PASS  offline: app loads from cache and shows today's calories
+PASS  second device receives the calorie totals + target
+PASS  Nutrition tab still in the dock and opens the page
+PASS  320/360/390/430/desktop × 30 themes × Dashboard + Nutrition: readable number (≥7) and remaining text (≥4.5), visible ring, fits card, no horizontal scroll, dock clear
+PASS  2 Dec: "Starts tomorrow · 3 December 2026"
+
+PASS 42 FAIL 0
+JS errors: none

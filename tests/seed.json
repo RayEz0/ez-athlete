@@ -1,0 +1,194 @@
+{
+ "schemaVersion": 6,
+ "meta": {
+  "resetId": "reset-2026-11-16"
+ },
+ "checks": {
+  "2026-11-20": {
+   "protein": {
+    "v": true,
+    "t": "2026-11-20T20:00:00.000Z"
+   },
+   "steps": {
+    "v": true,
+    "t": "2026-11-20T20:00:00.000Z"
+   }
+  }
+ },
+ "deleted": {
+  "f-del": "2026-11-25T23:00:00.000Z"
+ },
+ "savedMeals": [
+  {
+   "id": "sm-1",
+   "name": "Paneer bowl",
+   "items": [
+    {
+     "name": "Paneer",
+     "qty": 100,
+     "unit": "g",
+     "kcal": 265
+    }
+   ],
+   "createdAt": "2026-11-18T09:00:00.000Z",
+   "updatedAt": "2026-11-18T09:00:00.000Z"
+  }
+ ],
+ "targets": [
+  {
+   "id": "tgt-2026-11-16",
+   "effective": "2026-11-16",
+   "kcal": 2200,
+   "protein": 160,
+   "carbs": 245,
+   "fat": 65,
+   "fibre": 35,
+   "updatedAt": "2026-11-16T08:00:00.000Z"
+  }
+ ],
+ "activities": [
+  {
+   "id": "f1",
+   "date": "2026-11-20",
+   "type": "food",
+   "name": "Item f1",
+   "createdAt": "2026-11-20T08:00:00.000Z",
+   "updatedAt": "2026-11-20T08:00:00.000Z",
+   "details": {
+    "meal": "breakfast",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 500,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "f2",
+   "date": "2026-11-20",
+   "type": "food",
+   "name": "Item f2",
+   "createdAt": "2026-11-20T13:00:00.000Z",
+   "updatedAt": "2026-11-20T13:00:00.000Z",
+   "details": {
+    "meal": "lunch",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 700,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "f3",
+   "date": "2026-11-20",
+   "type": "food",
+   "name": "Item f3",
+   "createdAt": "2026-11-20T20:00:00.000Z",
+   "updatedAt": "2026-11-20T20:00:00.000Z",
+   "details": {
+    "meal": "dinner",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 650,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "f4",
+   "date": "2026-11-25",
+   "type": "food",
+   "name": "Item f4",
+   "createdAt": "2026-11-25T09:00:00.000Z",
+   "updatedAt": "2026-11-25T09:00:00.000Z",
+   "details": {
+    "meal": "breakfast",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 900,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "f5",
+   "date": "2026-11-25",
+   "type": "food",
+   "name": "Item f5",
+   "createdAt": "2026-11-25T19:00:00.000Z",
+   "updatedAt": "2026-11-25T19:00:00.000Z",
+   "details": {
+    "meal": "dinner",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 1200,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "f-del",
+   "date": "2026-11-25",
+   "type": "food",
+   "name": "Item f-del",
+   "createdAt": "2026-11-25T21:00:00.000Z",
+   "updatedAt": "2026-11-25T21:00:00.000Z",
+   "details": {
+    "meal": "other",
+    "qty": 1,
+    "unit": "pcs",
+    "kcal": 999,
+    "protein": 30,
+    "carbs": 40,
+    "fat": 10,
+    "fibre": 5
+   }
+  },
+  {
+   "id": "w1",
+   "date": "2026-11-20",
+   "type": "weight",
+   "name": "Weight",
+   "details": {
+    "kg": 81
+   },
+   "createdAt": "2026-11-20T07:00:00.000Z",
+   "updatedAt": "2026-11-20T07:00:00.000Z"
+  },
+  {
+   "id": "s1",
+   "date": "2026-11-20",
+   "type": "sleep",
+   "name": "Sleep",
+   "details": {
+    "hours": 7.5
+   },
+   "createdAt": "2026-11-20T07:00:00.000Z",
+   "updatedAt": "2026-11-20T07:00:00.000Z"
+  },
+  {
+   "id": "g1",
+   "date": "2026-11-25",
+   "type": "gym",
+   "subtype": "session",
+   "code": "A",
+   "name": "Session A",
+   "details": {
+    "items": []
+   },
+   "createdAt": "2026-11-25T17:00:00.000Z",
+   "updatedAt": "2026-11-25T17:00:00.000Z"
+  }
+ ]
+}
