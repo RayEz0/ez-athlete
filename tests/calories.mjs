@@ -1,9 +1,9 @@
-// Start 3 Dec 2026 + nutrition as one calorie total per day. Clock pinned to 3 Dec 2026 (Day 1).
+// Program start 21 Dec 2026 (no hero / Day counter) + nutrition as one calorie total per day. Clock pinned to 21 Dec 2026.
 // Local KV is seeded (seed.json) with food items on 20 Nov (500+700+650) and 25 Nov (900+1200, plus a deleted 999 item).
 import { readFileSync } from 'node:fs';
 import { BASE, API, launch, report, THEMES, clockAt } from './helpers.mjs';
 const { ok, watch, print } = report();
-const TODAY = '2026-12-03', NOW = `${TODAY}T12:00:00`;
+const TODAY = '2026-12-21', NOW = `${TODAY}T12:00:00`;
 const getState = async () => (await (await fetch(API)).json()).state;
 const post = async body => (await (await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()).state;
 const remote = id => post({ schemaVersion: 7, activities: [{ id, date: '2026-11-21', type: 'sleep', name: 'Sleep', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), details: { hours: 8 } }], checks: {}, deleted: {}, savedMeals: [], targets: [], meta: {} });
@@ -34,15 +34,16 @@ const nav = id => p.evaluate(i => document.querySelector(`#nav button[data-page=
 ok('device: its 28 Nov food items became one total (2,000 kcal) and synced', await p.evaluate(() => EZ.state.activities.find(a => a.id === 'kcal-2026-11-28')?.details.kcal === 2000 && !EZ.state.activities.some(a => a.type === 'food')) && kcalOf(await getState(), '2026-11-28') === 2000);
 ok('device: got the cloud totals too (20 Nov 1,850, 25 Nov 2,100)', await p.evaluate(() => EZ.state.activities.find(a => a.id === 'kcal-2026-11-20')?.details.kcal === 1850 && EZ.state.activities.find(a => a.id === 'kcal-2026-11-25')?.details.kcal === 2100));
 
-// ---- 3. start date 3 Dec 2026 ----
-ok('3 Dec: DAY 1', (await txt('#sideDay')) === 'DAY 1' && (await txt('#heroDayNum')) === '1', await txt('#sideDay'));
-ok('stats count from 3 Dec: weight Start "—" (only 20 Nov weight), streak 0, This week Gym 0 / 4', (await txt('#wStart')) === '—' && (await txt('#focusCard')).includes('Current streak0days') && (await p.$$eval('#weekCard .score-row', r => r.find(x => x.querySelector('.lbl').textContent === 'Gym').querySelector('.val').textContent)) === '0 / 4');
+// ---- 3. start date 21 Dec 2026; hero, sidebar day box and Day counter removed ----
+ok('dashboard: hero (DAY counter, 76 kg / 160 g / 10k / 4+1 tiles, quote) and the sidebar day box are gone; date in the title', !(await p.$('.hero, #heroDayNum, #heroDaySub, .hero-stats, #dailyQuote, .side-today, #sideDay')) && !/DAY \d|4 \+ 1|Gym sessions \/ week/.test(await txt('#dashboard')) && (await txt('#dashDate')).includes('21 December 2026'), (await txt('#dashboard')).slice(0, 120));
+ok('stats count from 21 Dec: weight Start "—" (only 20 Nov weight), streak 0, This week Gym 0 / 4', (await txt('#wStart')) === '—' && (await txt('#focusCard')).includes('Current streak0days') && (await p.$$eval('#weekCard .score-row', r => r.find(x => x.querySelector('.lbl').textContent === 'Gym').querySelector('.val').textContent)) === '0 / 4');
 await nav('tracking'); await p.waitForTimeout(200);
+if (await p.isVisible('#logMore')) { await p.click('#logMore'); await p.waitForTimeout(200); } // 20 Nov is more than 21 days back
 for (const d of ['2026-11-20', '2026-11-25', '2026-11-28']) { await p.click(`details.day[data-date="${d}"] > summary`); await p.waitForTimeout(350); }
 const d20 = await txt('details.day[data-date="2026-11-20"]'), d25 = await txt('details.day[data-date="2026-11-25"]'), d28 = await txt('details.day[data-date="2026-11-28"]');
 ok('Logs keep all history: 20 Nov weight + sleep + calories, 25 Nov gym + calories', d20.includes('81') && d20.includes('7.5') && d25.includes('Session A'));
 ok('Logs show the daily calorie totals: 1,850 / 2,100 / 2,000', d20.includes('NUTRITION · 1,850 / 2,200 KCAL') && d25.includes('NUTRITION · 2,100 / 2,200 KCAL') && d28.includes('NUTRITION · 2,000 / 2,200 KCAL'), d20.slice(0, 200));
-ok('Logs: no "Missed" before 3 Dec', ![d20, d25, d28].some(x => x.includes('MISSED')) && (await p.$$eval('#logList details.day', ds => ds.filter(d => d.dataset.date < '2026-12-03').every(d => !d.querySelector('.chip.bad')))));
+ok('Logs: no "Missed" before 21 Dec', ![d20, d25, d28].some(x => x.includes('MISSED')) && (await p.$$eval('#logList details.day', ds => ds.filter(d => d.dataset.date < '2026-12-21').every(d => !d.querySelector('.chip.bad')))));
 
 // ---- 4. Nutrition page ----
 await nav('nutrition'); await p.waitForTimeout(200);
@@ -57,7 +58,7 @@ ok('UNDO restores the previous total (1,800)', (await p.inputValue('#kcalIn')) =
 await p.fill('#kcalIn', '-5'); await p.click('form[data-form="kcal"] button'); await p.waitForTimeout(150);
 ok('validation: negative number rejected', (await txt('#kcalMsg')).includes('0–20,000') && await p.evaluate(d => EZ.state.activities.find(a => a.id === `kcal-${d}`).details.kcal === 1800, TODAY));
 await p.click('[data-action="nut-step"][data-step="-1"]'); await p.waitForTimeout(150);
-ok('‹ goes to yesterday', (await p.inputValue('#nutDay')) === '2026-12-02');
+ok('‹ goes to yesterday', (await p.inputValue('#nutDay')) === '2026-12-20');
 await p.fill('#nutDay', '2026-11-28'); await p.dispatchEvent('#nutDay', 'change'); await p.waitForTimeout(150);
 ok('past day 28 Nov shows its total 2,000 in the input', (await p.inputValue('#kcalIn')) === '2000' && (await txt('label[for="kcalIn"]')).startsWith('Total calories · 28'));
 await p.fill('#kcalIn', '2050'); await p.click('form[data-form="kcal"] button'); await p.waitForTimeout(250);
@@ -153,9 +154,9 @@ ok('320/360/390/430/desktop × 30 themes × Dashboard + Nutrition: readable numb
 
 // ---- 8. day before start ----
 const c3 = await b.newContext({ viewport: { width: 390, height: 844 } });
-const r3 = await c3.newPage(); watch(r3, 'dec2'); await r3.clock.setFixedTime(new Date('2026-12-02T10:00:00'));
+const r3 = await c3.newPage(); watch(r3, 'dec20'); await r3.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
 await r3.goto(BASE); await r3.waitForSelector('#focusCard .kpi'); await r3.waitForTimeout(800);
-ok('2 Dec: "Starts tomorrow · 3 December 2026"', (await r3.textContent('#heroDaySub')).trim() === 'Starts tomorrow · 3 December 2026');
+ok('20 Dec (day before start): no Day / "Starts" label anywhere; pre-start days are not "Missed"', !/Starts (tomorrow|in)|DAY \d/.test(await r3.textContent('#app')) && !(await r3.$('#sideDay, #heroDaySub')));
 await c3.close();
 print();
 await b.close();

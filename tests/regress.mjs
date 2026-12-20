@@ -2,7 +2,7 @@
 // check-in, undo, delete from Logs, theme picker, phone menu + dock, every page. Sync blocked (local only).
 import { BASE, launch, report, clockAt } from './helpers.mjs';
 const { ok, watch, print } = report();
-const NOW = '2026-12-10T12:00:00'; // a day after the program start
+const NOW = '2026-12-23T12:00:00'; // a day after the program start
 const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.route('**/api/**', r => r.abort());
@@ -26,7 +26,7 @@ await nav('dashboard'); await p.fill('#ciWeightIn', '82.4'); await p.fill('#ciSl
 ok('check-in saves weight + sleep; sleep auto-ticks checklist', (await n('weight')) === 1 && (await n('sleep')) === 1 && await p.$eval('#checklist input[data-task="sleep"]', e => e.checked));
 ok('gym / core / plyo / sport auto-ticked', await p.evaluate(() => ['gym', 'core', 'plyo', 'sport'].every(k => document.querySelector(`#checklist input[data-task="${k}"]`).checked)));
 ok('This week + streak count today', (await p.$$eval('#weekCard .score-row', r => r.find(x => x.querySelector('.lbl').textContent === 'Gym').querySelector('.val').textContent)) === '1 / 4' && (await p.textContent('#focusCard')).replace(/\s+/g, ' ').includes('Current streak1day'));
-ok('weight Start = first weight on/after 3 Dec', (await p.textContent('#wStart')).startsWith('82.4'));
+ok('weight Start = first weight on/after 21 Dec', (await p.textContent('#wStart')).startsWith('82.4'));
 await nav('sessions'); await p.waitForTimeout(100); await p.click('#sessions [data-action="log-rest"]'); await p.waitForTimeout(120);
 ok('rest day logs', (await n('rest')) === 1);
 await nav('tracking'); await p.waitForTimeout(150);

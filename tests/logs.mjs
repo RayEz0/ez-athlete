@@ -3,7 +3,7 @@
 import { BASE, launch, report, key, pad, addDays as addD, clockAt } from './helpers.mjs';
 const { ok, watch, print } = report();
 const b = await launch();
-const DAY = '2026-12-20', Y1 = addD(DAY, -1), Y2 = addD(DAY, -2), NEXT = addD(DAY, 1);
+const DAY = '2026-12-28', Y1 = addD(DAY, -1), Y2 = addD(DAY, -2), NEXT = addD(DAY, 1);
 const ts = (d, h) => new Date(`${d}T${pad(h)}:00:00`).toISOString();
 const A = (id, date, type, details, h = 9, extra = {}) => ({ id, date, type, name: type, details, createdAt: ts(date, h), updatedAt: ts(date, h), ...extra });
 const seed = JSON.stringify({ schemaVersion: 7, meta: { resetId: 'reset-2026-11-16' }, checks: {}, deleted: {}, savedMeals: [], targets: [], activities: [
@@ -73,12 +73,12 @@ const tap = async (p, d) => { await p.click(`details.day[data-date="${d}"] > sum
   await p.click(`details.day[data-date="${Y1}"] > summary`); await p.clock.runFor(400);
   let cs = await cards(p);
   ok('23:59 on 20 Dec: today on top expanded; yesterday opened by hand', cs[0].date === DAY && cs[0].open && cs[1].open);
-  const dayBefore = (await p.textContent('#sideDay')).trim();
+  const dayBefore = (await p.textContent('.log-today-head strong')).trim();
   await p.clock.runFor(90_000); await p.waitForTimeout(100);
   cs = await cards(p);
   ok('00:00 → new day card on top, expanded', cs[0].date === NEXT && cs[0].open && cs[0].chips.join() === 'Today', JSON.stringify(cs[0]));
   ok('00:00 → yesterday (20 Dec) auto-collapsed; manual choices cleared', cs[1].date === DAY && !cs[1].open && !cs[2].open);
-  ok('00:00 → DAY counter moves on', dayBefore === 'DAY 18' && (await p.textContent('#sideDay')).trim() === 'DAY 19', `${dayBefore} → ${(await p.textContent('#sideDay')).trim()}`);
+  ok('00:00 → the Logs "Today" heading moves on (28 → 29 Dec)', dayBefore.includes('28 DECEMBER') && (await p.textContent('.log-today-head strong')).includes('29 DECEMBER'), `${dayBefore} → ${(await p.textContent('.log-today-head strong')).trim()}`);
   await c.close();
 }
 for (const ev of ['visibilitychange', 'focus', 'pageshow']) { // ---- resume after sleep: timers did not run ----

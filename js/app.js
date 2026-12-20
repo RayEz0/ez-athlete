@@ -1,5 +1,5 @@
 // EZ LIFE STYLE TRACKER — app logic (vanilla JS module).
-import { GYM, EMERGENCY, PLYO, CORE, BASKETBALL, RECOVERY_ROUTINES, CHECKLIST, QUOTES } from './program.js';
+import { GYM, EMERGENCY, PLYO, CORE, BASKETBALL, RECOVERY_ROUTINES, CHECKLIST } from './program.js';
 import { blankState, normalizeState, mergeStates, migrateV4, stableString, SCHEMA_VERSION, RESET_ID, kcalId } from './merge.js';
 import { kcalTargetFor, kcalProgress } from './nutrition.js';
 
@@ -11,7 +11,7 @@ const DIRTY_KEY = 'ez_sync_dirty';
 const RESET_KEY = 'ez_reset_done';               // one-time fresh start on this device (RESET_ID in merge.js)
 const PRE_RESET_KEY = 'ez_tracker_v5_pre_reset'; // this device's data from before the fresh start — kept, never read or synced
 const API = '/api/state';
-const START = '2026-12-03';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
+const START = '2026-12-21';             // Day 1 (program start). Streak, consistency, weekly stats and start weight count from here. No end date.
 const TARGET_KG = 76, GYM_WEEK_TARGET = 4; // the calorie target is date-effective: see kcalTarget()
 const EZTheme = window.EZTheme; // from js/theme.js
 const THEMES = Object.fromEntries(EZTheme.THEMES.map(([id, , color]) => [id, color]));
@@ -40,8 +40,6 @@ const fmtLong = k => toDate(k).toLocaleDateString(undefined, { weekday: 'long', 
 const fmtDMY = k => toDate(k).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 const fmtDM = k => toDate(k).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const weekdayLong = k => toDate(k).toLocaleDateString(undefined, { weekday: 'long' });
-const dayNumber = (k = today()) => daysBetween(START, k) + 1;
-const startsIn = (n = dayNumber()) => (n === 0 ? 'Starts tomorrow' : `Starts in ${1 - n} days`); // only for n < 1
 const maxDate = (a, b) => (a > b ? a : b);
 const isDateKey = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const nowIso = () => new Date().toISOString();
@@ -601,9 +599,7 @@ function render() {
 }
 
 function renderChrome() {
-  const t = today(), n = dayNumber(t);
-  $('#sideDate').textContent = toDate(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  $('#sideDay').textContent = n >= 1 ? `DAY ${n}` : startsIn(n).toUpperCase();
+  const t = today();
   for (const id of ['runDate', 'medDate']) {
     const el = $(`#${id}`);
     el.max = t;
@@ -650,11 +646,8 @@ function nextUp(kind) {
 }
 
 function renderDashboard() {
-  const t = today(), n = dayNumber(t);
-  $('#heroDate').textContent = fmtLong(t);
+  const t = today();
   $('#dashDate').textContent = fmtLong(t);
-  $('#heroDayNum').textContent = n >= 1 ? n : '—';
-  $('#heroDaySub').textContent = n >= 1 ? fmtDMY(t) : `${startsIn(n)} · ${fmtDMY(START)}`;
   renderWeightCard();
   renderCheckin();
   renderScorecard();
@@ -663,9 +656,6 @@ function renderDashboard() {
   renderSleepCard();
   renderNutritionCard();
   renderRecoveryCard();
-  const q = QUOTES[(((n - 1) % QUOTES.length) + QUOTES.length) % QUOTES.length];
-  $('#dailyQuote').textContent = q[1];
-  $('#quoteAuthor').textContent = `— ${q[0]}`;
   renderFocus();
 }
 
@@ -1466,4 +1456,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 }
 
 // Exposed for debugging/tests only.
-window.EZ = { get state() { return S; }, syncNow, today, weekStart, dayNumber };
+window.EZ = { get state() { return S; }, syncNow, today, weekStart };
